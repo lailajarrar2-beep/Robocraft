@@ -1,0 +1,226 @@
+{
+  "id": "ZdDcK7rMnjv4cDc7",
+  "name": "التقرير الصباحي للتاجر",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Asia/Amman"
+  },
+  "connections": {
+    "Every Day at 10 PM": {
+      "main": [
+        [
+          {
+            "node": "Get Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Orders": {
+      "main": [
+        [
+          {
+            "node": "Get Customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Customers": {
+      "main": [
+        [
+          {
+            "node": "Get Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Products": {
+      "main": [
+        [
+          {
+            "node": "Build Daily Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Daily Report": {
+      "main": [
+        [
+          {
+            "node": "Send Report to Merchant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "0c008aa2-564f-461d-9019-1d043f0e5f64",
+      "name": "Every Day at 10 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "iVUXHlnlu4qVxeiY",
+          "cachedResultName": "طلبات_المتجر"
+        },
+        "returnAll": true
+      },
+      "id": "9bc70ded-40eb-487f-9ae0-8ea74178f174",
+      "name": "Get Orders",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "wJak6d7rxAJ5Phm7",
+          "cachedResultName": "زبائن_المتجر"
+        },
+        "returnAll": true
+      },
+      "id": "62a3f0f7-2d1b-4c11-ae2d-822123469119",
+      "name": "Get Customers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "nEZFfSsFsvfPIC3b",
+          "cachedResultName": "منتجات_المتجر"
+        },
+        "returnAll": true
+      },
+      "id": "3432e2cf-8978-41d7-9f00-0f455bd84cbd",
+      "name": "Get Products",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const DAYS = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];\nconst MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];\nconst LOW_STOCK_THRESHOLD = 10;\nconst MAX_LISTED_PRODUCTS = 10;\n\nconst escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst money = (value) => String(Math.round(Number(value) * 100) / 100);\n\nconst startOfDay = $now.startOf('day');\nconst startMs = startOfDay.toMillis();\nconst endMs = startOfDay.plus({ days: 1 }).toMillis();\nconst isToday = (value) => {\n  const t = new Date(value).getTime();\n  return Number.isFinite(t) && t >= startMs && t < endMs;\n};\n\nconst orders = $('Get Orders').all().map((item) => item.json).filter((o) => o.product_name && isToday(o.ordered_at ?? o.createdAt));\nconst customers = $('Get Customers').all().map((item) => item.json).filter((c) => c.sender_id);\nconst products = $('Get Products').all().map((item) => item.json).filter((p) => p.product_name);\n\nconst orderCount = orders.length;\nconst revenue = orders.reduce((sum, o) => sum + Number(o.total ?? 0), 0);\nconst units = orders.reduce((sum, o) => sum + Number(o.quantity ?? 0), 0);\nconst avgOrder = orderCount ? revenue / orderCount : 0;\n\nconst byProduct = {};\nfor (const o of orders) {\n  byProduct[o.product_name] ??= { name: o.product_name, units: 0, revenue: 0 };\n  byProduct[o.product_name].units += Number(o.quantity ?? 0);\n  byProduct[o.product_name].revenue += Number(o.total ?? 0);\n}\nconst ranked = Object.values(byProduct).sort((a, b) => b.units - a.units || b.revenue - a.revenue).slice(0, MAX_LISTED_PRODUCTS);\n\nconst touchedToday = (c) => isToday(c.updated_at ?? c.updatedAt);\nconst newCustomers = customers.filter((c) => isToday(c.createdAt)).length;\nconst activeToday = customers.filter(touchedToday).length;\nconst openLeads = customers.filter((c) => ['interested', 'negotiating'].includes(c.intent_status) && touchedToday(c)).length;\n\nconst outOfStock = products.filter((p) => p.in_stock === false || Number(p.stock_quantity ?? 0) <= 0);\nconst lowStock = products.filter((p) => !outOfStock.includes(p) && Number(p.stock_quantity ?? 0) <= LOW_STOCK_THRESHOLD);\n\nconst timeText = (($now.hour % 12) || 12) + ':' + String($now.minute).padStart(2, '0') + ($now.hour >= 12 ? ' م' : ' ص');\nconst dateText = DAYS[$now.weekday - 1] + ' ' + $now.day + ' ' + MONTHS[$now.month - 1] + ' ' + $now.year;\nconst divider = '━━━━━━━━━━━━━━━━━━';\n\nconst stockLines = ['📦 <b>حالة المخزون</b>'];\nif (outOfStock.length) stockLines.push('🔴 نفد: ' + outOfStock.map((p) => escapeHtml(p.product_name)).join('، '));\nif (lowStock.length) stockLines.push('🟠 كمية قليلة: ' + lowStock.map((p) => escapeHtml(p.product_name) + ' (' + Number(p.stock_quantity ?? 0) + ')').join('، '));\nif (!outOfStock.length && !lowStock.length) stockLines.push('🟢 كل المنتجات متوفرة بكميات جيدة');\n\nconst sections = [\n  ['📊 <b>التقرير اليومي</b>', '📅 ' + dateText + ' — ' + timeText, divider].join('\\n'),\n  [\n    '💰 <b>المبيعات</b>',\n    '• عدد الطلبات: <b>' + orderCount + '</b>',\n    '• إجمالي المبيعات: <b>' + money(revenue) + ' دينار</b>',\n    '• القطع المباعة: <b>' + units + '</b>',\n    '• متوسط الطلب: <b>' + money(avgOrder) + ' دينار</b>',\n  ].join('\\n'),\n  [\n    '🏆 <b>المنتجات المباعة</b>',\n    ...(ranked.length\n      ? ranked.map((p, i) => (i + 1) + '. ' + escapeHtml(p.name) + ' — ' + p.units + ' قطعة — ' + money(p.revenue) + ' دينار')\n      : ['• ما في مبيعات اليوم']),\n  ].join('\\n'),\n  [\n    '👥 <b>الزبائن</b>',\n    '• زبائن جدد اليوم: <b>' + newCustomers + '</b>',\n    '• محادثات نشطة اليوم: <b>' + activeToday + '</b>',\n    '• مهتمين لسا ما أكدوا: <b>' + openLeads + '</b>',\n  ].join('\\n'),\n  stockLines.join('\\n'),\n  divider,\n];\n\nreturn [{ json: { message: sections.join('\\n\\n') } }];"
+      },
+      "id": "fc25ebd3-c4ed-4b69-918f-96da8494f6b9",
+      "name": "Build Daily Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YIVYpuWY6cpm8929",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/YIVYpuWY6cpm8929",
+          "cachedResultName": "تنبيه التاجر لحالة الطلب"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "message": "={{ $json.message }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "fca0521e-cf40-42e6-966c-f96a21589357",
+      "name": "Send Report to Merchant",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1120,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "nodeGroups": [],
+  "tags": [],
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "versionId": "9b1eb809-4d14-498b-abd1-08fee7955d91"
+}

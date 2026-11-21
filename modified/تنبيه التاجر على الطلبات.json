@@ -1,0 +1,92 @@
+{
+  "id": "REYggVyflTpTm9Gi",
+  "name": "تنبيه التاجر على الطلبات",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "connections": {
+    "When Called by Main Workflow": {
+      "main": [
+        [
+          {
+            "node": "Notify Merchant on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "customer_name"
+            },
+            {
+              "name": "customer_phone"
+            },
+            {
+              "name": "delivery_address"
+            },
+            {
+              "name": "ordered_items"
+            },
+            {
+              "name": "grand_total",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "470cb7f4-b998-4abf-b853-1e3ae769d8af",
+      "name": "When Called by Main Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "7994117047",
+        "text": "=🚨 <b>طلب جديد مؤكد!</b> 🚨\n👤 <b>الاسم:</b> {{ String($json.customer_name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n📞 <b>الهاتف:</b> {{ String($json.customer_phone).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n📍 <b>العنوان:</b> {{ String($json.delivery_address).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n📦 <b>المنتجات:</b> {{ String($json.ordered_items).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n💰 <b>المجموع:</b> {{ $json.grand_total }} دينار (بدون رسوم التوصيل)",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "46d4fdb4-b944-4a8e-a421-dca9e890ce50",
+      "name": "Notify Merchant on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "webhookId": "7923d755-490f-44d4-928f-1bf44fb47d59",
+      "credentials": {
+        "telegramApi": {
+          "id": "lZqCG3cIAgiltvxD",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "tags": [],
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "versionId": "8c6188f3-9e1c-4eb6-bcde-fb85fb03c473"
+}

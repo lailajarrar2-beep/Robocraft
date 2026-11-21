@@ -1,0 +1,79 @@
+{
+  "id": "YIVYpuWY6cpm8929",
+  "name": "تنبيه التاجر لحالة الطلب",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "connections": {
+    "When Called by Main Workflow": {
+      "main": [
+        [
+          {
+            "node": "Send Alert to Merchant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "message"
+            }
+          ]
+        }
+      },
+      "id": "b60a2d96-861c-4318-807a-4fe68c52e816",
+      "name": "When Called by Main Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "7994117047",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "a27cc6e9-f921-48d5-80c2-6577d70d4d3e",
+      "name": "Send Alert to Merchant",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "webhookId": "60b003a8-cc1d-47ca-9a66-c627e2b4e6ac",
+      "credentials": {
+        "telegramApi": {
+          "id": "lZqCG3cIAgiltvxD",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "tags": [],
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "versionId": "a970f6bd-725f-4b12-b4ea-5610e3e76b83"
+}
