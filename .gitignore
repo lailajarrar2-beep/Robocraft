@@ -1,0 +1,10 @@
+# Backups (never commit workflow exports or secrets)
+backups/
+
+# Environment files
+.env
+.env.*
+
+# Dependencies
+node_modules/
+supabase/.temp/
