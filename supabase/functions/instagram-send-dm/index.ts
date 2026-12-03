@@ -4,22 +4,38 @@ import { decryptToken, timingSafeEqual } from "../_shared/crypto.ts";
 interface SendDmRequest {
   store_id: string;
   recipient_igsid: string;
+  conversation_id?: string;
   message?: string;
   action?: "typing_on" | "typing_off" | "mark_seen";
   messaging_type?: "RESPONSE" | "MESSAGE_TAG";
   tag?: "HUMAN_AGENT";
+  save_message?: boolean;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json",
+    },
   });
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  // Handle CORS preflight requests from the Merchant Dashboard browser app
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { status: 200, headers: CORS_HEADERS });
+  }
+
   if (req.method !== "POST") {
     return jsonResponse({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
   }
@@ -33,7 +49,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResponse({ ok: false, error: "SERVER_MISCONFIGURED" }, 500);
   }
 
-  // Authenticate caller via Authorization: Bearer <token> or apikey: <sb_secret_...>
+  // Extract credentials from headers
   const authHeader = req.headers.get("Authorization") ?? "";
   const apiKeyHeader = (req.headers.get("apikey") ?? "").trim();
   const bearerToken = authHeader.startsWith("Bearer ")
@@ -44,32 +60,65 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 401);
   }
 
+  // -------------------------------------------------------------------------
+  // PATH A (n8n / Backend): INTERNAL_PROXY_SECRET, service_role, or sb_secret_*
+  // -------------------------------------------------------------------------
   const matchesInternal =
-    internalProxySecret.length > 0 && timingSafeEqual(callerSecret, internalProxySecret);
+    internalProxySecret.length > 0 &&
+    (timingSafeEqual(callerSecret, internalProxySecret) ||
+      (apiKeyHeader.length > 0 && timingSafeEqual(apiKeyHeader, internalProxySecret)));
   const matchesServiceRole =
-    serviceRoleKey.length > 0 && timingSafeEqual(callerSecret, serviceRoleKey);
+    serviceRoleKey.length > 0 &&
+    (timingSafeEqual(callerSecret, serviceRoleKey) ||
+      (apiKeyHeader.length > 0 && timingSafeEqual(apiKeyHeader, serviceRoleKey)));
 
   // Also verify project-scoped legacy service_role JWTs or sb_secret_* keys via PostgREST
   // against the service_role-only `store_tokens` table (anon/authenticated have no SELECT grant).
   let verifiedProjectServiceRole = false;
   if (!matchesInternal && !matchesServiceRole) {
-    try {
-      const checkHeaders: Record<string, string> = { apikey: callerSecret };
-      if (!callerSecret.startsWith("sb_secret_")) {
-        checkHeaders.Authorization = `Bearer ${callerSecret}`;
+    const candidates = [callerSecret];
+    if (apiKeyHeader && apiKeyHeader !== callerSecret && apiKeyHeader.startsWith("sb_secret_")) {
+      candidates.push(apiKeyHeader);
+    }
+    for (const candidate of candidates) {
+      try {
+        const checkHeaders: Record<string, string> = { apikey: candidate };
+        if (!candidate.startsWith("sb_secret_")) {
+          checkHeaders.Authorization = `Bearer ${candidate}`;
+        }
+        const checkResp = await fetch(`${supabaseUrl}/rest/v1/store_tokens?select=store_id&limit=0`, {
+          method: "GET",
+          headers: checkHeaders,
+        });
+        if (checkResp.ok) {
+          verifiedProjectServiceRole = true;
+          break;
+        }
+      } catch {
+        verifiedProjectServiceRole = false;
       }
-      const checkResp = await fetch(`${supabaseUrl}/rest/v1/store_tokens?select=store_id&limit=0`, {
-        method: "GET",
-        headers: checkHeaders,
-      });
-      verifiedProjectServiceRole = checkResp.ok;
-    } catch {
-      verifiedProjectServiceRole = false;
     }
   }
 
-  if (!matchesInternal && !matchesServiceRole && !verifiedProjectServiceRole) {
-    return jsonResponse({ ok: false, error: "FORBIDDEN" }, 403);
+  const isBackendCaller = matchesInternal || matchesServiceRole || verifiedProjectServiceRole;
+
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // -------------------------------------------------------------------------
+  // PATH B (Merchant Dashboard): Authenticated Supabase User JWT
+  // -------------------------------------------------------------------------
+  let authenticatedUserId: string | null = null;
+  if (!isBackendCaller) {
+    if (!bearerToken) {
+      return jsonResponse({ ok: false, error: "FORBIDDEN" }, 403);
+    }
+    const { data: userData, error: userError } = await supabase.auth.getUser(bearerToken);
+    if (userError || !userData?.user?.id) {
+      return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 401);
+    }
+    authenticatedUserId = userData.user.id;
   }
 
   let payload: SendDmRequest;
@@ -82,6 +131,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const storeId = typeof payload?.store_id === "string" ? payload.store_id.trim() : "";
   const recipientIgsid =
     typeof payload?.recipient_igsid === "string" ? payload.recipient_igsid.trim() : "";
+  const conversationIdInput =
+    typeof payload?.conversation_id === "string" ? payload.conversation_id.trim() : "";
   const messageText = typeof payload?.message === "string" ? payload.message.trim() : "";
   const senderAction = payload?.action;
 
@@ -101,6 +152,70 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
+  if (conversationIdInput && !UUID_REGEX.test(conversationIdInput)) {
+    return jsonResponse({ ok: false, error: "INVALID_CONVERSATION_ID" }, 400);
+  }
+
+  // For Path B (Merchant Dashboard), verify user owns store_id AND recipient belongs to that store
+  let resolvedConversationId: string | null = conversationIdInput || null;
+  if (authenticatedUserId) {
+    const { data: membership, error: membershipError } = await supabase
+      .from("users")
+      .select("store_id, role")
+      .eq("id", authenticatedUserId)
+      .eq("store_id", storeId)
+      .maybeSingle();
+
+    if (membershipError) {
+      return jsonResponse({ ok: false, error: "DATABASE_ERROR" }, 500);
+    }
+    if (!membership) {
+      return jsonResponse({ ok: false, error: "FORBIDDEN_STORE_ACCESS" }, 403);
+    }
+
+    // Verify target customer / conversation belongs to this store
+    const { data: customerRow, error: customerError } = await supabase
+      .from("customers")
+      .select("id")
+      .eq("store_id", storeId)
+      .eq("external_id", recipientIgsid)
+      .maybeSingle();
+
+    if (customerError) {
+      return jsonResponse({ ok: false, error: "DATABASE_ERROR" }, 500);
+    }
+    if (!customerRow) {
+      return jsonResponse({ ok: false, error: "RECIPIENT_NOT_FOUND_IN_STORE" }, 404);
+    }
+
+    if (resolvedConversationId) {
+      const { data: convRow, error: convError } = await supabase
+        .from("conversations")
+        .select("id")
+        .eq("id", resolvedConversationId)
+        .eq("store_id", storeId)
+        .eq("customer_id", customerRow.id)
+        .maybeSingle();
+
+      if (convError) {
+        return jsonResponse({ ok: false, error: "DATABASE_ERROR" }, 500);
+      }
+      if (!convRow) {
+        return jsonResponse({ ok: false, error: "CONVERSATION_NOT_FOUND_IN_STORE" }, 404);
+      }
+    } else {
+      const { data: latestConv } = await supabase
+        .from("conversations")
+        .select("id")
+        .eq("store_id", storeId)
+        .eq("customer_id", customerRow.id)
+        .order("last_message_at", { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle();
+      resolvedConversationId = latestConv?.id ?? null;
+    }
+  }
+
   let messagingType: "RESPONSE" | "MESSAGE_TAG" = payload.messaging_type ?? "RESPONSE";
   const tag = payload.tag;
   if (tag !== undefined && tag !== "HUMAN_AGENT") {
@@ -111,10 +226,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
   } else if (messagingType !== "RESPONSE" && messagingType !== "MESSAGE_TAG") {
     return jsonResponse({ ok: false, error: "INVALID_MESSAGING_TYPE" }, 400);
   }
-
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 
   const [tokenRes, storeRes] = await Promise.all([
     supabase
@@ -185,9 +296,66 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   if (metaResp.ok) {
+    const metaMessageId = typeof metaJson.message_id === "string" ? metaJson.message_id : null;
+    let savedMessageId: string | null = null;
+    let dbSaved: boolean | undefined;
+    let dbError: string | undefined;
+
+    // For Path B (Merchant Dashboard manual reply), persist outbound message in `messages`
+    const shouldSaveMessage =
+      Boolean(authenticatedUserId) &&
+      !senderAction &&
+      messageText.length > 0 &&
+      payload.save_message !== false &&
+      Boolean(resolvedConversationId);
+
+    if (shouldSaveMessage && resolvedConversationId) {
+      const nowIso = new Date().toISOString();
+      const { data: insertedMsg, error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          store_id: storeId,
+          conversation_id: resolvedConversationId,
+          sender: "human",
+          msg_type: "text",
+          body: messageText,
+          external_mid: metaMessageId,
+        })
+        .select("id")
+        .maybeSingle();
+
+      if (insertError) {
+        console.error("[instagram-send-dm] Failed to insert manual reply into messages:", insertError);
+        dbSaved = false;
+        dbError = `MESSAGE_INSERT_FAILED: ${insertError.message}`;
+      } else {
+        savedMessageId = insertedMsg?.id ?? null;
+
+        const { error: convUpdateError } = await supabase
+          .from("conversations")
+          .update({ last_message_at: nowIso })
+          .eq("id", resolvedConversationId)
+          .eq("store_id", storeId);
+
+        if (convUpdateError) {
+          console.error(
+            "[instagram-send-dm] Failed to update conversations.last_message_at:",
+            convUpdateError,
+          );
+          dbSaved = false;
+          dbError = `CONVERSATION_UPDATE_FAILED: ${convUpdateError.message}`;
+        } else {
+          dbSaved = true;
+        }
+      }
+    }
+
     return jsonResponse({
       ok: true,
-      message_id: typeof metaJson.message_id === "string" ? metaJson.message_id : null,
+      message_id: metaMessageId,
+      ...(savedMessageId ? { saved_message_id: savedMessageId } : {}),
+      ...(dbSaved !== undefined ? { db_saved: dbSaved } : {}),
+      ...(dbError ? { db_error: dbError } : {}),
     });
   }
 
