@@ -3,8 +3,11 @@ backups/
 
 # Environment files
 .env
+.env.local
 .env.*
+!.env.example
 
-# Dependencies
+# Dependencies & build output
 node_modules/
+dist/
 supabase/.temp/
