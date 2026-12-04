@@ -293,7 +293,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  // 7. Forward server-to-server POST to n8n (25s timeout)
+  // 7. Forward server-to-server POST to n8n (50s timeout)
   let n8nRaw: unknown;
   try {
     const n8nHeaders: Record<string, string> = {
@@ -313,7 +313,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         history: trimmedHistory,
         financial_snapshot: snapshot,
       }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(50000),
     });
 
     const respText = await n8nResp.text();
