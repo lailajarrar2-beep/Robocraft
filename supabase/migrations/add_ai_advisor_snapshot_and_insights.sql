@@ -24,6 +24,9 @@ CREATE INDEX IF NOT EXISTS idx_daily_insights_store_date
 
 ALTER TABLE public.daily_insights ENABLE ROW LEVEL SECURITY;
 
+GRANT SELECT, INSERT, UPDATE ON TABLE public.daily_insights TO authenticated;
+GRANT ALL ON TABLE public.daily_insights TO service_role;
+
 DO $$
 BEGIN
   IF NOT EXISTS (
