@@ -120,6 +120,7 @@ export interface FinancialMetrics {
   netProfit: number;
   profitMarginPct: number;
   totalDeliveryCost: number;
+  avgOrderValue: number;
   todaySales: number;
   todayProfit: number;
   todayOrdersCount: number;
@@ -136,4 +137,66 @@ export interface FinancialMetrics {
   botOrdersToday: number;
   avgResponseSeconds: number;
   conversionRate: number;
+}
+
+export interface TopProfitableProduct {
+  id: string;
+  name: string;
+  selling_price: number;
+  cost_price: number;
+  unit_profit: number;
+  units_sold: number;
+  total_profit: number;
+}
+
+export interface LowStockProductSnapshot {
+  id: string;
+  name: string;
+  stock_quantity: number;
+  price: number;
+  cost_price: number;
+}
+
+export interface CitySalesSnapshot {
+  city: string;
+  orders_count: number;
+  revenue: number;
+}
+
+export interface FinancialSnapshot {
+  store_id: string;
+  generated_at: string;
+  total_revenue: number;
+  total_cogs: number;
+  net_profit: number;
+  profit_margin_pct: number;
+  orders_count: number;
+  confirmed_orders_count: number;
+  cancelled_orders_count: number;
+  avg_order_value: number;
+  today_revenue: number;
+  today_profit: number;
+  today_orders_count: number;
+  top_profitable_products: TopProfitableProduct[];
+  low_stock_products: LowStockProductSnapshot[];
+  sales_by_city: CitySalesSnapshot[];
+}
+
+export interface DailyInsight {
+  id?: string;
+  store_id: string;
+  insight_date: string;
+  financial_tip: string;
+  marketing_tip: string;
+  alert_tip?: string | null;
+  snapshot?: FinancialSnapshot | null;
+  created_at?: string;
+}
+
+export interface AdvisorChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: string;
+  isConfigNotice?: boolean;
 }

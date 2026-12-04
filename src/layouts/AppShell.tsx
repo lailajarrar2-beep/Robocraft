@@ -47,6 +47,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: "pie_chart",
     placeholder: "اعرض تقرير الإيرادات وصافي الأرباح...",
   },
+  {
+    to: "/advisor",
+    label: "المستشار الذكي",
+    icon: "psychology",
+    placeholder: "اسأل المستشار المالي والتسويقي عن أرباح متجرك...",
+  },
 ];
 
 export function AppShell() {
@@ -110,31 +116,10 @@ export function AppShell() {
 
   function handleCommandSubmit(e: FormEvent) {
     e.preventDefault();
-    const q = commandText.trim().toLowerCase();
+    const q = commandText.trim();
     if (!q) return;
 
-    if (q.includes("طلب") || q.includes("ord")) {
-      navigate("/orders");
-    } else if (
-      q.includes("منتج") ||
-      q.includes("مخزون") ||
-      q.includes("شراء") ||
-      q.includes("تكلف")
-    ) {
-      navigate("/products");
-    } else if (
-      q.includes("تقرير") ||
-      q.includes("تقارير") ||
-      q.includes("ربح") ||
-      q.includes("مبيعات") ||
-      q.includes("إيراد")
-    ) {
-      navigate("/reports");
-    } else if (q.includes("محادث") || q.includes("إنستغرام") || q.includes("بوت")) {
-      navigate("/inbox");
-    } else {
-      navigate("/");
-    }
+    navigate(`/advisor?q=${encodeURIComponent(q)}`);
     setCommandText("");
   }
 

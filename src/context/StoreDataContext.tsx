@@ -47,6 +47,7 @@ export interface ManualOrderDraft {
 }
 
 interface StoreDataContextValue {
+  storeId: string | null;
   products: Product[];
   orders: Order[];
   conversations: Conversation[];
@@ -637,6 +638,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<StoreDataContextValue>(
     () => ({
+      storeId,
       products,
       orders,
       conversations,
@@ -659,6 +661,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       sendManualMessage,
     }),
     [
+      storeId,
       products,
       orders,
       conversations,

@@ -137,6 +137,10 @@ export function computeFinancialMetrics(
   );
 
   const activeOrderCount = confirmedOrdersCount + pendingOrdersCount;
+  const avgOrderValue =
+    activeOrderCount > 0
+      ? Number((totalRevenue / activeOrderCount).toFixed(2))
+      : 0;
   const conversionRate =
     conversations.length > 0
       ? Number(
@@ -150,6 +154,7 @@ export function computeFinancialMetrics(
     netProfit: Number(netProfit.toFixed(2)),
     profitMarginPct,
     totalDeliveryCost: Number(totalDeliveryCost.toFixed(2)),
+    avgOrderValue,
     todaySales: Number(todaySales.toFixed(2)),
     todayProfit: Number(todayProfit.toFixed(2)),
     todayOrdersCount,

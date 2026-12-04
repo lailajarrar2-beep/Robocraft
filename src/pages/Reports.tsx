@@ -343,26 +343,26 @@ export function Reports() {
                 className="material-symbols-outlined text-[15px]"
                 aria-hidden="true"
               >
-                donut_large
+                percent
               </span>
             </span>
             <span className="font-label text-label-md text-ink-muted">
-              معدل التحويل
+              هامش الربح الصافي
             </span>
           </div>
           <p className="font-headline text-headline-lg font-bold text-ink tabular-nums">
             <AnimatedNumber
-              value={metrics.conversionRate}
+              value={metrics.profitMarginPct}
               decimals={1}
               suffix="%"
             />
           </p>
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-success/15 text-success-text px-2 py-0.5 font-label text-label-sm tabular-nums">
-              +4.2%
+              صافي ÷ إيرادات
             </span>
             <span className="font-body text-body-sm text-ink-muted">
-              من محادثات إنستغرام
+              نسبة الربحية
             </span>
           </div>
         </StaggerCard>

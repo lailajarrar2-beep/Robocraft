@@ -9,6 +9,7 @@ import { Inbox } from "./pages/Inbox";
 import { Orders } from "./pages/Orders";
 import { Products } from "./pages/Products";
 import { Reports } from "./pages/Reports";
+import { Advisor } from "./pages/Advisor";
 
 export function App() {
   return (
@@ -25,6 +26,7 @@ export function App() {
                 <Route path="/orders" element={<Orders />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/reports" element={<Reports />} />
+                <Route path="/advisor" element={<Advisor />} />
               </Route>
             </Route>
 

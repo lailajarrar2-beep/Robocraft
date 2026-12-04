@@ -1,9 +1,16 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
 import { usePwaInstall } from "../hooks/usePwaInstall";
 import { getOrderTotals } from "../utils/analytics";
+import {
+  askAdvisor,
+  buildSnapshotFallbackAdvice,
+  fetchFinancialSnapshot,
+  fetchTodayInsight,
+  saveTodayInsight,
+} from "../services/advisorService";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
   StaggerCard,
@@ -11,12 +18,71 @@ import {
 } from "../components/motion/SpatialMotion";
 
 export function Dashboard() {
-  const { orders, products, metrics, weeklySeries, error } = useStoreData();
+  const { storeId, orders, products, metrics, weeklySeries, error } =
+    useStoreData();
   const { isInstalled, promptInstall } = usePwaInstall();
   const reduced = useReducedMotion();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(5); // الخميس default
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(5);
+  const [financialTip, setFinancialTip] = useState<string>("");
+  const [marketingTip, setMarketingTip] = useState<string>("");
+  const [refreshingInsight, setRefreshingInsight] = useState(false);
+
+  const loadInsight = useCallback(
+    async (forceRefresh = false) => {
+      if (!storeId) return;
+      setRefreshingInsight(true);
+      try {
+        if (!forceRefresh) {
+          const cached = await fetchTodayInsight(storeId);
+          if (cached?.financial_tip || cached?.marketing_tip) {
+            setFinancialTip(cached.financial_tip);
+            setMarketingTip(cached.marketing_tip);
+            return;
+          }
+        }
+
+        const snapshot = await fetchFinancialSnapshot(storeId);
+        const advice = forceRefresh
+          ? await askAdvisor({ storeId, mode: "daily_advice", snapshot })
+          : buildSnapshotFallbackAdvice(snapshot);
+
+        const nextFinancial =
+          advice.financial_tip ||
+          buildSnapshotFallbackAdvice(snapshot).financial_tip;
+        const nextMarketing =
+          advice.marketing_tip ||
+          buildSnapshotFallbackAdvice(snapshot).marketing_tip;
+
+        setFinancialTip(nextFinancial);
+        setMarketingTip(nextMarketing);
+
+        if (forceRefresh) {
+          await saveTodayInsight(
+            storeId,
+            {
+              financial_tip: nextFinancial,
+              marketing_tip: nextMarketing,
+              alert_tip: advice.alert_tip ?? null,
+            },
+            snapshot
+          );
+        }
+      } catch {
+        const fallback = buildSnapshotFallbackAdvice(null);
+        setFinancialTip(fallback.financial_tip);
+        setMarketingTip(fallback.marketing_tip);
+      } finally {
+        setRefreshingInsight(false);
+      }
+    },
+    [storeId]
+  );
+
+  useEffect(() => {
+    void loadInsight(false);
+  }, [loadInsight]);
 
   const productMap = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -81,7 +147,7 @@ export function Dashboard() {
             صباح الخير، متجري
           </h1>
           <p className="font-body text-body-md text-ink-muted mt-0.5">
-            تابع طلبات إنستغرام، صافي الأرباح، وأداء البوت الذكي اليومي.
+            تابع طلبات إنستغرام، صافي الأرباح، وتوصيات المستشار الذكي اليومية.
           </p>
         </div>
 
@@ -111,7 +177,7 @@ export function Dashboard() {
         </div>
       )}
 
-      {/* ROW 1: 3 Equal Columns (Total Sales | 2x2 KPIs | Weekly Chart) */}
+      {/* ROW 1: 3 Equal Columns (Total Sales | 2 Stacked Hero KPIs | Weekly Chart) */}
       <StaggerSection className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Col 1 (RTL Right, 4 cols): Total Sales Card */}
         <StaggerCard className="lg:col-span-4 rounded-lg liquid-glass p-5 flex flex-col justify-between gap-4">
@@ -133,10 +199,10 @@ export function Dashboard() {
             </p>
             <div className="flex items-center gap-2 mt-1.5">
               <span className="inline-flex items-center gap-1 rounded-full bg-success/15 text-success-text px-2 py-0.5 font-label text-label-sm tabular-nums">
-                +14.2%
+                هامش {metrics.profitMarginPct}%
               </span>
               <span className="font-body text-body-sm text-ink-muted">
-                عن الشهر الماضي
+                من إجمالي المبيعات
               </span>
             </div>
           </div>
@@ -230,137 +296,89 @@ export function Dashboard() {
           </div>
         </StaggerCard>
 
-        {/* Col 2 (RTL Center, 4 cols): 2x2 KPI Grid */}
-        <div className="lg:col-span-4 grid grid-cols-2 gap-3.5">
-          {/* Hero Emerald KPI Card */}
-          <StaggerCard className="rounded-lg bg-gradient-to-br from-emerald-start to-emerald-end text-on-emerald-deep p-4 shadow-md flex flex-col justify-between min-h-[146px]">
+        {/* Col 2 (RTL Center, 4 cols): 2 Equal-Height Spacious Stacked KPI Cards */}
+        <div className="lg:col-span-4 grid grid-rows-2 h-full gap-3.5">
+          {/* Top Card: Vibrant Emerald Hero — Today's Sales */}
+          <StaggerCard className="rounded-lg bg-gradient-to-br from-emerald-start to-emerald-end text-on-emerald-deep p-5 shadow-md flex flex-col justify-between h-full min-h-[150px]">
             <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-on-emerald-deep/95">
-                مبيعات اليوم
-              </span>
-              <span className="w-8 h-8 rounded-full bg-surface-container/20 flex items-center justify-center">
+              <div>
+                <span className="font-label text-label-lg text-on-emerald-deep/95 block">
+                  مبيعات اليوم
+                </span>
+                <span className="font-body text-label-sm text-on-emerald-deep/80">
+                  الإيرادات اليومية المباشرة
+                </span>
+              </div>
+              <span className="w-10 h-10 rounded-full bg-surface-container/20 flex items-center justify-center shrink-0">
                 <span
-                  className="material-symbols-outlined text-[17px]"
+                  className="material-symbols-outlined text-[20px]"
                   aria-hidden="true"
                 >
                   payments
                 </span>
               </span>
             </div>
-            <div>
-              <p className="font-headline text-headline-md text-on-emerald-deep tabular-nums">
+
+            <div className="flex items-end justify-between gap-2 pt-2">
+              <p className="font-headline text-headline-lg text-on-emerald-deep tabular-nums">
                 <AnimatedNumber
                   value={metrics.todaySales}
-                  decimals={0}
+                  decimals={2}
                   suffix=" د.أ"
                 />
               </p>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="rounded-full bg-surface-container/25 px-2 py-0.5 font-label text-label-sm tabular-nums">
-                  ربح {metrics.todayProfit.toFixed(0)} د.أ
-                </span>
-                <span className="font-body text-label-sm text-on-emerald-deep/90">
-                  اليوم
-                </span>
-              </div>
+              <span className="rounded-full bg-surface-container/25 px-2.5 py-1 font-label text-label-sm tabular-nums whitespace-nowrap">
+                صافي الربح +{metrics.todayProfit.toFixed(2)} د.أ
+              </span>
             </div>
           </StaggerCard>
 
-          {/* KPI 2 */}
-          <StaggerCard className="rounded-lg liquid-glass p-4 flex flex-col justify-between min-h-[146px]">
+          {/* Bottom Card: Frosted Glass — New Orders + Average Order Value */}
+          <StaggerCard className="rounded-lg liquid-glass p-5 flex flex-col justify-between h-full min-h-[150px]">
             <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-ink-muted">
-                الطلبات الجديدة
-              </span>
-              <span className="w-8 h-8 rounded-full bg-surface-container/80 flex items-center justify-center text-ink">
+              <div>
+                <span className="font-label text-label-lg text-ink-muted block">
+                  الطلبات الجديدة
+                </span>
+                <span className="font-body text-label-sm text-ink-muted tabular-nums">
+                  متوسط قيمة الطلب:{" "}
+                  <strong className="text-ink font-semibold">
+                    {metrics.avgOrderValue.toFixed(2)} د.أ
+                  </strong>
+                </span>
+              </div>
+              <span className="w-10 h-10 rounded-full bg-surface-container/80 flex items-center justify-center text-ink shrink-0">
                 <span
-                  className="material-symbols-outlined text-[17px]"
+                  className="material-symbols-outlined text-[20px]"
                   aria-hidden="true"
                 >
                   shopping_bag
                 </span>
               </span>
             </div>
-            <div>
-              <p className="font-headline text-headline-md text-ink tabular-nums">
-                <AnimatedNumber value={metrics.todayOrdersCount} />
-              </p>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="rounded-full bg-amber/15 text-warning-text px-2 py-0.5 font-label text-label-sm tabular-nums">
-                  {metrics.pendingOrdersCount}
-                </span>
-                <span className="font-body text-label-sm text-ink-muted">
+
+            <div className="flex items-end justify-between gap-3 pt-2">
+              <div className="flex items-baseline gap-2">
+                <p className="font-headline text-headline-lg text-ink tabular-nums">
+                  <AnimatedNumber value={metrics.pendingOrdersCount} />
+                </p>
+                <span className="rounded-full bg-amber/15 text-warning-text px-2 py-0.5 font-label text-label-sm">
                   بانتظار التأكيد
                 </span>
               </div>
-            </div>
-          </StaggerCard>
 
-          {/* KPI 3 */}
-          <StaggerCard className="rounded-lg liquid-glass p-4 flex flex-col justify-between min-h-[146px]">
-            <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-ink-muted">
-                سرعة رد البوت
-              </span>
-              <span className="w-8 h-8 rounded-full bg-surface-container/80 flex items-center justify-center text-ink">
+              <Link
+                to="/orders"
+                className="inline-flex items-center gap-1 rounded-full bg-surface-container/85 border border-surface-container px-3 py-1 font-label text-label-sm text-ink hover:bg-surface-container transition-colors shrink-0"
+              >
+                <span>عرض الطلبات</span>
                 <span
-                  className="material-symbols-outlined text-[17px]"
+                  className="material-symbols-outlined text-[14px]"
                   aria-hidden="true"
                 >
-                  bolt
+                  arrow_back
                 </span>
-              </span>
-            </div>
-            <div>
-              <p className="font-headline text-headline-md text-ink tabular-nums">
-                <AnimatedNumber
-                  value={metrics.avgResponseSeconds}
-                  decimals={1}
-                  suffix=" ث"
-                />
-              </p>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="rounded-full bg-success/15 text-success-text px-2 py-0.5 font-label text-label-sm">
-                  فوري
-                </span>
-                <span className="font-body text-label-sm text-ink-muted">
-                  متوسط الرد
-                </span>
-              </div>
-            </div>
-          </StaggerCard>
-
-          {/* KPI 4 */}
-          <StaggerCard className="rounded-lg liquid-glass p-4 flex flex-col justify-between min-h-[146px]">
-            <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-ink-muted">
-                معدل التحويل
-              </span>
-              <span className="w-8 h-8 rounded-full bg-surface-container/80 flex items-center justify-center text-ink">
-                <span
-                  className="material-symbols-outlined text-[17px]"
-                  aria-hidden="true"
-                >
-                  trending_up
-                </span>
-              </span>
-            </div>
-            <div>
-              <p className="font-headline text-headline-md text-ink tabular-nums">
-                <AnimatedNumber
-                  value={metrics.conversionRate}
-                  decimals={1}
-                  suffix="%"
-                />
-              </p>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="rounded-full bg-success/15 text-success-text px-2 py-0.5 font-label text-label-sm tabular-nums">
-                  +5.4%
-                </span>
-                <span className="font-body text-label-sm text-ink-muted">
-                  هذا الشهر
-                </span>
-              </div>
+              </Link>
             </div>
           </StaggerCard>
         </div>
@@ -389,7 +407,6 @@ export function Dashboard() {
           </div>
 
           <div className="relative mt-4 pt-9 pb-1 flex items-end justify-between gap-2 h-52">
-            {/* Interactive Dark Floating Tooltip */}
             {activeBar && (
               <motion.div
                 key={activeBar.day}
@@ -409,7 +426,6 @@ export function Dashboard() {
               </motion.div>
             )}
 
-            {/* Y-Axis Labels */}
             <div className="flex flex-col justify-between h-full pb-6 text-label-sm text-ink-muted tabular-nums pl-1">
               <span>{Math.round(maxWeeklyRevenue)}</span>
               <span>{Math.round(maxWeeklyRevenue * 0.75)}</span>
@@ -418,7 +434,6 @@ export function Dashboard() {
               <span>0</span>
             </div>
 
-            {/* Animated Bars */}
             {weeklySeries.map((pt, idx) => {
               const revPct = Math.max(
                 14,
@@ -487,126 +502,108 @@ export function Dashboard() {
         </StaggerCard>
       </StaggerSection>
 
-      {/* ROW 2: Asymmetric 4 + 8 Split */}
-      <StaggerSection className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* RTL Right (4 cols): Monthly Goal + Instagram Bot & Conversion Cards */}
-        <div className="lg:col-span-4 flex flex-col gap-4">
-          {/* Monthly Sales Goal */}
-          <StaggerCard className="rounded-lg liquid-glass p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-title text-title-md text-ink">
-                هدف المبيعات الشهري
-              </span>
-              <span className="font-label text-label-md text-success-text tabular-nums">
-                <AnimatedNumber value={metrics.goalProgressPct} suffix="%" />
-              </span>
-            </div>
-            <div className="w-full h-2.5 rounded-full bg-surface-container/65 overflow-hidden mb-2">
-              <motion.div
-                initial={reduced ? undefined : { scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-                style={{
-                  width: `${metrics.goalProgressPct}%`,
-                  transformOrigin: "right",
-                }}
-                className="h-full rounded-full bg-gradient-to-l from-emerald-start to-emerald-end"
-              />
-            </div>
-            <div className="flex items-center justify-between text-body-sm text-ink-muted tabular-nums">
-              <span>{metrics.totalRevenue.toLocaleString("en-US")} د.أ محقق</span>
-              <span>{metrics.monthlyGoal.toLocaleString("en-US")} د.أ</span>
-            </div>
-          </StaggerCard>
+      {/* ROW 2: Asymmetric 4 + 8 Split (AI Financial & Marketing Advisor | Recent Orders Table) */}
+      <StaggerSection className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch flex-1">
+        {/* RTL Right (4 cols): Commanding Full-Height AI Advisor Daily Insight Card */}
+        <StaggerCard className="lg:col-span-4 rounded-lg liquid-glass p-5 flex flex-col justify-between gap-4 h-full">
+          <div className="flex flex-col gap-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_12px_rgba(139,92,246,0.45)] text-on-primary flex items-center justify-center shrink-0">
+                  <span
+                    className="material-symbols-outlined text-[19px]"
+                    aria-hidden="true"
+                  >
+                    psychology
+                  </span>
+                </span>
+                <div>
+                  <h2 className="font-title text-title-md text-ink leading-snug">
+                    المستشار المالي والتسويقي
+                  </h2>
+                  <p className="font-label text-label-sm text-ink-muted">
+                    نصيحة اليوم المبنية على أرقام متجرك
+                  </p>
+                </div>
+              </div>
 
-          {/* Bot & Conversion Cards (Dark + Emerald Balance, Instagram-Only) */}
-          <StaggerCard className="rounded-lg liquid-glass p-4 flex-1 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+              <motion.button
+                type="button"
+                whileTap={reduced ? undefined : { scale: 0.92 }}
+                disabled={refreshingInsight}
+                onClick={() => void loadInsight(true)}
+                title="تحديث التحليل"
+                aria-label="تحديث التحليل"
+                className="w-8 h-8 rounded-full bg-surface-container/80 border border-surface-container text-ink hover:bg-surface-container flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+              >
                 <span
-                  className="material-symbols-outlined text-[18px] text-ink"
+                  className={`material-symbols-outlined text-[17px] ${
+                    refreshingInsight ? "animate-spin" : ""
+                  }`}
                   aria-hidden="true"
                 >
-                  smart_toy
+                  refresh
                 </span>
-                <h2 className="font-title text-title-md text-ink">
-                  قنوات البوت الذكي
-                </h2>
+              </motion.button>
+            </div>
+
+            {/* Financial Tip Block */}
+            <div className="rounded-md bg-surface-container/75 border border-surface-container p-3.5 flex flex-col gap-1.5">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-success/15 text-success-text px-2.5 py-0.5 font-label text-label-sm">
+                  <span
+                    className="material-symbols-outlined text-[13px]"
+                    aria-hidden="true"
+                  >
+                    account_balance_wallet
+                  </span>
+                  نصيحة مالية
+                </span>
               </div>
-              <Link
-                to="/inbox"
-                className="inline-flex items-center gap-1 rounded-full bg-surface-container/85 border border-surface-container px-3 py-1 font-label text-label-sm text-ink hover:bg-surface-container transition-colors"
+              <p className="font-body text-body-sm text-ink leading-relaxed">
+                {financialTip ||
+                  "جاري تحليل هوامش الربح وتكلفة البضاعة لمتجرك..."}
+              </p>
+            </div>
+
+            {/* Marketing Tip Block */}
+            <div className="rounded-md bg-surface-container/75 border border-surface-container p-3.5 flex flex-col gap-1.5">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-coral/15 text-coral px-2.5 py-0.5 font-label text-label-sm">
+                  <span
+                    className="material-symbols-outlined text-[13px]"
+                    aria-hidden="true"
+                  >
+                    campaign
+                  </span>
+                  نصيحة تسويقية
+                </span>
+              </div>
+              <p className="font-body text-body-sm text-ink leading-relaxed">
+                {marketingTip ||
+                  "جاري تحليل المنتجات الأعلى مبيعاً والمحافظات النشطة..."}
+              </p>
+            </div>
+          </div>
+
+          <motion.div whileTap={reduced ? undefined : { scale: 0.97 }}>
+            <Link
+              to="/advisor"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary text-on-primary py-3 px-5 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors"
+            >
+              <span
+                className="material-symbols-outlined text-[18px]"
+                aria-hidden="true"
               >
-                <span>فتح المحادثات</span>
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 flex-1">
-              {/* Dark Charcoal Card: Instagram DM Bot */}
-              <div className="rounded-md bg-gradient-to-br from-charcoal to-primary text-on-primary p-3.5 shadow-md flex flex-col justify-between min-h-[128px]">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-surface-container text-ink px-2 py-0.5 font-label text-label-sm">
-                    نشط
-                  </span>
-                  <span
-                    className="material-symbols-outlined text-[18px] text-emerald-start"
-                    aria-hidden="true"
-                  >
-                    photo_camera
-                  </span>
-                </div>
-                <div>
-                  <p className="font-label text-label-sm text-on-primary/75">
-                    بوت إنستغرام DM
-                  </p>
-                  <p className="font-headline text-title-lg text-on-primary tabular-nums">
-                    <AnimatedNumber
-                      value={metrics.botRepliesToday}
-                      suffix=" رد"
-                    />
-                  </p>
-                </div>
-                <div className="flex items-center justify-between text-label-sm text-on-primary/75 tabular-nums">
-                  <span>دقة 98%</span>
-                  <span>{metrics.avgResponseSeconds} ث</span>
-                </div>
-              </div>
-
-              {/* Vibrant Emerald Card: Order Conversion Performance */}
-              <div className="rounded-md bg-gradient-to-br from-emerald-start to-emerald-end text-on-emerald-deep p-3.5 shadow-md flex flex-col justify-between min-h-[128px]">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-surface-container text-ink px-2 py-0.5 font-label text-label-sm">
-                    تلقائي
-                  </span>
-                  <span
-                    className="material-symbols-outlined text-[18px] text-on-emerald-deep"
-                    aria-hidden="true"
-                  >
-                    auto_awesome_motion
-                  </span>
-                </div>
-                <div>
-                  <p className="font-label text-label-sm text-on-emerald-deep/90">
-                    أداء تحويل الطلبات
-                  </p>
-                  <p className="font-headline text-title-lg text-on-emerald-deep tabular-nums">
-                    <AnimatedNumber
-                      value={metrics.botOrdersToday}
-                      suffix=" طلب"
-                    />
-                  </p>
-                </div>
-                <div className="flex items-center justify-between text-label-sm text-on-emerald-deep/90 tabular-nums">
-                  <span>تحويل {metrics.conversionRate}%</span>
-                  <span>24/7</span>
-                </div>
-              </div>
-            </div>
-          </StaggerCard>
-        </div>
+                forum
+              </span>
+              <span>اسأل المستشار</span>
+            </Link>
+          </motion.div>
+        </StaggerCard>
 
         {/* RTL Left (8 cols): Wide Recent Orders Table */}
-        <StaggerCard className="lg:col-span-8 rounded-lg liquid-glass p-5 flex flex-col gap-4">
+        <StaggerCard className="lg:col-span-8 rounded-lg liquid-glass p-5 flex flex-col gap-4 h-full">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-title text-title-lg text-ink">أحدث الطلبات</h2>
             <div className="flex items-center gap-2">
