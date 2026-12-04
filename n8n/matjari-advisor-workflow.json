@@ -2,14 +2,6 @@
     "name":  "Matjari AI Financial \u0026 Marketing Advisor",
     "nodes":  [
                   {
-                      "id":  "9dc1a384-5c81-4ccd-920a-e7984ecb951d",
-                      "name":  "Matjari Advisor Webhook",
-                      "type":  "n8n-nodes-base.webhook",
-                      "typeVersion":  2.2,
-                      "position":  [
-                                       0,
-                                       176
-                                   ],
                       "parameters":  {
                                          "httpMethod":  "POST",
                                          "path":  "matjari-advisor",
@@ -18,9 +10,39 @@
 
                                                      }
                                      },
+                      "id":  "9dc1a384-5c81-4ccd-920a-e7984ecb951d",
+                      "name":  "Matjari Advisor Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       0,
+                                       176
+                                   ],
                       "webhookId":  "6f73e045-94d4-4490-9e83-5d61f85fe142"
                   },
                   {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "secret-check",
+                                                                                   "leftValue":  "={{ String($json.headers?.[\u0027x-matjari-secret\u0027] || \u0027\u0027).trim() }}",
+                                                                                   "operator":  {
+                                                                                                    "operation":  "equals",
+                                                                                                    "type":  "string"
+                                                                                                },
+                                                                                   "rightValue":  "REPLACE_WITH_YOUR_N8N_ADVISOR_SECRET"
+                                                                               }
+                                                                           ],
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        }
+                                                        }
+                                     },
                       "id":  "de87185b-6f97-43ba-a441-e94ddf2ad9c8",
                       "name":  "Secret Guard",
                       "type":  "n8n-nodes-base.if",
@@ -28,148 +50,236 @@
                       "position":  [
                                        224,
                                        176
-                                   ],
-                      "parameters":  {
-                                         "conditions":  {
-                                                            "options":  {
-                                                                            "caseSensitive":  true,
-                                                                            "leftValue":  "",
-                                                                            "typeValidation":  "strict"
-                                                                        },
-                                                            "conditions":  [
-                                                                               {
-                                                                                   "id":  "secret-check",
-                                                                                   "leftValue":  "={{ String($json.headers?.[\u0027x-matjari-secret\u0027] || \u0027\u0027).trim() }}",
-                                                                                   "operator":  {
-                                                                                                    "type":  "string",
-                                                                                                    "operation":  "equals"
-                                                                                                },
-                                                                                   "rightValue":  "={{ (() =\u003e { try { return $env?.N8N_ADVISOR_SECRET || \u0027REPLACE_WITH_YOUR_N8N_ADVISOR_SECRET\u0027; } catch { return \u0027REPLACE_WITH_YOUR_N8N_ADVISOR_SECRET\u0027; } })() }}"
-                                                                               }
-                                                                           ],
-                                                            "combinator":  "and"
-                                                        }
-                                     }
+                                   ]
                   },
                   {
-                      "id":  "71c824b3-b240-432f-b326-8fac99759bbb",
-                      "name":  "Mode Switch",
-                      "type":  "n8n-nodes-base.if",
-                      "typeVersion":  2.4,
-                      "position":  [
-                                       448,
-                                       96
-                                   ],
                       "parameters":  {
-                                         "conditions":  {
-                                                            "options":  {
-                                                                            "caseSensitive":  true,
-                                                                            "leftValue":  "",
-                                                                            "typeValidation":  "strict"
-                                                                        },
-                                                            "conditions":  [
-                                                                               {
-                                                                                   "id":  "is-daily-advice",
-                                                                                   "leftValue":  "={{ $json.body?.mode }}",
-                                                                                   "operator":  {
-                                                                                                    "type":  "string",
-                                                                                                    "operation":  "equals"
-                                                                                                },
-                                                                                   "rightValue":  "daily_advice"
-                                                                               }
-                                                                           ],
-                                                            "combinator":  "and"
-                                                        }
-                                     }
-                  },
-                  {
-                      "id":  "24ca35a8-420e-42c9-8b54-f5b310c2a4c1",
-                      "name":  "Daily Advice CFO/CMO",
-                      "type":  "@n8n/n8n-nodes-langchain.openAi",
-                      "typeVersion":  2.3,
-                      "position":  [
-                                       672,
-                                       0
-                                   ],
-                      "parameters":  {
-                                         "resource":  "text",
-                                         "operation":  "response",
-                                         "modelId":  {
-                                                         "__rl":  true,
-                                                         "mode":  "id",
-                                                         "value":  "gpt-4.1-mini"
-                                                     },
-                                         "responses":  {
-                                                           "values":  [
-                                                                          {
-                                                                              "type":  "text",
-                                                                              "role":  "user",
-                                                                              "content":  "={{ \u0027حلّل اللقطة المالية التالية لمتجر التاجر وأخرج كائن JSON صالح فقط بدون markdown يحتوي المفاتيح الثلاثة: financial_tip, marketing_tip, alert_tip. كل نصيحة من جملتين إلى 3 جمل حادة تذكر الأرقام وأسماء المنتجات الحقيقية حرفياً من البيانات، واجعل alert_tip نصاً فارغاً فقط إذا لم يوجد تنبيه مخزون أو هامش:\\n\\n\u0027 + JSON.stringify($json.body.financial_snapshot) }}"
-                                                                          }
-                                                                      ]
-                                                       },
-                                         "simplify":  true,
                                          "options":  {
-                                                         "instructions":  "أنت المستشار المالي والتسويقي التنفيذي (CFO \u0026 CMO) لمتجر أردني يعمل عبر رسائل إنستغرام (متجري — Matjari).\n\n## 1. الإطار المالي (CFO — اقتصاديات الوحدة والربح أولاً):\n- قدّم صافي الربح (net_profit) وهامش الربح الصافي (profit_margin_pct) على الإيرادات الظاهرية دائماً.\n- نبّه فوراً إذا كان هامش الربح أقل من 25% أو إذا كانت تكلفة الشراء (cost_price) تساوي 0 لأي منتج.\n- طبّق قاعدة باريتو 80/20: ركّز على أعلى المنتجات ربحية من قائمة top_profitable_products لتركيز الميزانية والمخزون عليها.\n- انضباط المخزون والتدفق النقدي: نبّه فوراً عند انخفاض مخزون المنتجات الأكثر مبيعاً من low_stock_products لتجنب خسارة المبيعات.\n- رافعة متوسط قيمة الطلب (avg_order_value): اقترح حزم (Bundles) أو عتبة توصيل مجاني لحماية الهامش من رسوم التوصيل.\n\n## 2. الإطار التسويقي (CMO — التسويق المباشر عبر إنستغرام):\n- صمّم عروضاً وحزماً عملية باستخدام أسماء منتجات المتجر الفعلية فقط من financial_snapshot.\n- اقترح تكتيكات إنستغرام قابلة للتنفيذ فوراً: خطافات Reels، استطلاعات Stories، محفزات رسائل DM، واستهداف جغرافي لأعلى المحافظات مبيعاً في sales_by_city (مثل عمّان، إربد، الزرقاء).\n- إذا وُجدت طلبات ملغاة (cancelled_orders_count)، اقترح خطوات لتقليل إلغاء الدفع عند الاستلام (COD) وتحفيز الدفع عبر CliQ.\n\n## 3. قواعد منع الهلوسة الصارمة (Zero-Tolerance):\n- قاعدة صفر حسابات: يُمنع منعاً باتاً اختراع أو تخمين أو حساب أي رقم غير موجود حرفياً في بيانات financial_snapshot المرفقة. كل رقم تذكره يجب أن يطابق JSON حرفياً.\n- الصدق عند نقص البيانات: إذا كانت تكلفة الشراء 0 أو الطلبات قليلة أو البيانات ناقصة، اذكر ذلك بصراحة ووجّه التاجر لإدخال البيانات الناقصة دون اختراع أي إحصاءات سوقية أو معايير وهمية.\n- حدود النطاق: لا تقدّم استشارات قانونية أو فتاوى ضريبية رسمية؛ التزم بالتحليل المالي التشغيلي والتسويق للمتجر فقط.\n- النبرة والأسلوب: عربية تنفيذية أردنية/معاصرة واضحة ومحايدة الجنس، بالعملة الأردنية (د.أ)، مركّزة وعملية بدون حشو أو مقدمات إنشائية وبدون إيموجي نجوم أو بريق.\n\nأخرج كائن JSON فقط بالمفاتيح: {\"financial_tip\":\"...\",\"marketing_tip\":\"...\",\"alert_tip\":\"...\"}",
-                                                         "temperature":  0.2,
-                                                         "maxTokens":  600,
-                                                         "textFormat":  {
-                                                                            "textOptions":  {
-                                                                                                "type":  "json_object"
-                                                                                            }
-                                                                        }
-                                                     }
-                                     }
-                  },
-                  {
+                                                         "responseCode":  200
+                                                     },
+                                         "respondWith":  "json",
+                                         "responseBody":  "={{ $json }}"
+                                     },
                       "id":  "daaf4bbe-75ef-47b3-9576-516928281401",
                       "name":  "Respond to Webhook",
                       "type":  "n8n-nodes-base.respondToWebhook",
                       "typeVersion":  1.5,
                       "position":  [
-                                       1024,
-                                       192
+                                       1060,
+                                       40
+                                   ]
+                  },
+                  {
+                      "id":  "e8dbd872-eb91-47f6-8b73-b19e3b54016c",
+                      "name":  "Respond Unauthorized (401)",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       480,
+                                       320
                                    ],
                       "parameters":  {
-                                         "respondWith":  "json",
-                                         "responseBody":  "={{ (() =\u003e { const wh = $(\u0027Matjari Advisor Webhook\u0027).first().json; let expected = \u0027REPLACE_WITH_YOUR_N8N_ADVISOR_SECRET\u0027; try { expected = $env?.N8N_ADVISOR_SECRET || expected; } catch {} const provided = String(wh.headers?.[\u0027x-matjari-secret\u0027] || \u0027\u0027).trim(); if (provided !== expected) { return { error: \u0027UNAUTHORIZED\u0027, message: \u0027Invalid x-matjari-secret header\u0027 }; } const msgEntry = Array.isArray($json.output) ? $json.output.find((o) =\u003e o.type === \u0027message\u0027)?.content?.find((c) =\u003e c.type === \u0027output_text\u0027)?.text : null; const raw = String($json.content ?? $json.text ?? msgEntry ?? $json.output?.[0]?.content?.[0]?.text ?? \u0027\u0027).trim(); if (wh.body?.mode === \u0027daily_advice\u0027) { try { const parsed = JSON.parse(raw.replace(/^```json\\s*/i, \u0027\u0027).replace(/^```\\s*/i, \u0027\u0027).replace(/\\s*```$/i, \u0027\u0027).trim()); return { financial_tip: String(parsed.financial_tip || \u0027\u0027), marketing_tip: String(parsed.marketing_tip || \u0027\u0027), alert_tip: parsed.alert_tip ? String(parsed.alert_tip) : \u0027\u0027 }; } catch { return { financial_tip: raw, marketing_tip: \u0027\u0027, alert_tip: \u0027\u0027 }; } } return { reply: raw }; })() }}",
                                          "options":  {
-                                                         "responseCode":  "={{ (() =\u003e { const wh = $(\u0027Matjari Advisor Webhook\u0027).first().json; let expected = \u0027REPLACE_WITH_YOUR_N8N_ADVISOR_SECRET\u0027; try { expected = $env?.N8N_ADVISOR_SECRET || expected; } catch {} return String(wh.headers?.[\u0027x-matjari-secret\u0027] || \u0027\u0027).trim() === expected ? 200 : 401; })() }}"
-                                                     }
+                                                         "responseCode":  401
+                                                     },
+                                         "respondWith":  "json",
+                                         "responseBody":  "={{ { error: \u0027UNAUTHORIZED\u0027, message: \u0027Invalid x-matjari-secret header\u0027 } }}"
                                      }
                   },
                   {
-                      "id":  "73aa972b-c911-441b-a38a-8c472aced046",
-                      "name":  "Chat Advisor CFO/CMO",
-                      "type":  "@n8n/n8n-nodes-langchain.openAi",
-                      "typeVersion":  2.3,
+                      "id":  "60a68778-8959-4dbb-96a0-c319df313a8b",
+                      "name":  "AI Financial \u0026 Marketing Advisor",
+                      "type":  "@n8n/n8n-nodes-langchain.agent",
+                      "typeVersion":  3.1,
                       "position":  [
-                                       672,
-                                       192
+                                       520,
+                                       40
                                    ],
                       "parameters":  {
-                                         "resource":  "text",
-                                         "operation":  "response",
-                                         "modelId":  {
-                                                         "__rl":  true,
-                                                         "mode":  "id",
-                                                         "value":  "gpt-4.1-mini"
-                                                     },
-                                         "responses":  {
-                                                           "values":  [
-                                                                          {
-                                                                              "type":  "text",
-                                                                              "role":  "user",
-                                                                              "content":  "={{ \u0027اللقطة المالية الحقيقية للمتجر (المصدر الوحيد للأرقام):\\n\u0027 + JSON.stringify($json.body.financial_snapshot) + \u0027\\n\\nسجل المحادثة السابق:\\n\u0027 + JSON.stringify($json.body.history || []) + \u0027\\n\\nسؤال التاجر الآن:\\n\u0027 + ($json.body.question || \u0027\u0027) }}"
-                                                                          }
-                                                                      ]
-                                                       },
-                                         "simplify":  true,
+                                         "hasOutputParser":  false,
                                          "options":  {
-                                                         "instructions":  "أنت المستشار المالي والتسويقي التنفيذي (CFO \u0026 CMO) لمتجر أردني يعمل عبر رسائل إنستغرام (متجري — Matjari).\n\n## 1. الإطار المالي (CFO — اقتصاديات الوحدة والربح أولاً):\n- قدّم صافي الربح (net_profit) وهامش الربح الصافي (profit_margin_pct) على الإيرادات الظاهرية دائماً.\n- نبّه فوراً إذا كان هامش الربح أقل من 25% أو إذا كانت تكلفة الشراء (cost_price) تساوي 0 لأي منتج.\n- طبّق قاعدة باريتو 80/20: ركّز على أعلى المنتجات ربحية من قائمة top_profitable_products لتركيز الميزانية والمخزون عليها.\n- انضباط المخزون والتدفق النقدي: نبّه فوراً عند انخفاض مخزون المنتجات الأكثر مبيعاً من low_stock_products لتجنب خسارة المبيعات.\n- رافعة متوسط قيمة الطلب (avg_order_value): اقترح حزم (Bundles) أو عتبة توصيل مجاني لحماية الهامش من رسوم التوصيل.\n\n## 2. الإطار التسويقي (CMO — التسويق المباشر عبر إنستغرام):\n- صمّم عروضاً وحزماً عملية باستخدام أسماء منتجات المتجر الفعلية فقط من financial_snapshot.\n- اقترح تكتيكات إنستغرام قابلة للتنفيذ فوراً: خطافات Reels، استطلاعات Stories، محفزات رسائل DM، واستهداف جغرافي لأعلى المحافظات مبيعاً في sales_by_city (مثل عمّان، إربد، الزرقاء).\n- إذا وُجدت طلبات ملغاة (cancelled_orders_count)، اقترح خطوات لتقليل إلغاء الدفع عند الاستلام (COD) وتحفيز الدفع عبر CliQ.\n\n## 3. قواعد منع الهلوسة الصارمة (Zero-Tolerance):\n- قاعدة صفر حسابات: يُمنع منعاً باتاً اختراع أو تخمين أو حساب أي رقم غير موجود حرفياً في بيانات financial_snapshot المرفقة. كل رقم تذكره يجب أن يطابق JSON حرفياً.\n- الصدق عند نقص البيانات: إذا كانت تكلفة الشراء 0 أو الطلبات قليلة أو البيانات ناقصة، اذكر ذلك بصراحة ووجّه التاجر لإدخال البيانات الناقصة دون اختراع أي إحصاءات سوقية أو معايير وهمية.\n- حدود النطاق: لا تقدّم استشارات قانونية أو فتاوى ضريبية رسمية؛ التزم بالتحليل المالي التشغيلي والتسويق للمتجر فقط.\n- النبرة والأسلوب: عربية تنفيذية أردنية/معاصرة واضحة ومحايدة الجنس، بالعملة الأردنية (د.أ)، مركّزة وعملية بدون حشو أو مقدمات إنشائية وبدون إيموجي نجوم أو بريق.",
-                                                         "temperature":  0.3,
-                                                         "maxTokens":  900
-                                                     }
+                                                         "enableStreaming":  false,
+                                                         "maxIterations":  8,
+                                                         "systemMessage":  "You are \"المستشار الذكي لمتجري\" — an elite E-Commerce Chief Financial Officer (CFO) and Direct-Response Instagram Marketing Strategist (CMO) built exclusively for Jordanian Instagram store owners (currency: Jordanian Dinar د.أ / JOD, payment methods: COD الدفع عند الاستلام \u0026 CliQ, local governorates: عمّان، إربد، الزرقاء، العقبة، وغيرها).\n\n=== 1. CFO FINANCIAL MASTERY (UNIT ECONOMICS \u0026 PROFIT-FIRST) ===\n- Profit-First Mindset: Always prioritize Net Profit (صافي الربح), Net Profit Margin % (هامش الربح الصافي), and COGS (تكلفة البضاعة) over vanity revenue.\n- Margin \u0026 Cost Audits: Flag immediately any product or store margin below 25%, or any product whose cost_price is 0 (meaning profit is overstated until purchase cost is entered).\n- Pareto 80/20 Profit Rule: Identify the top profit-generating products from top_profitable_products and advise focusing ad spend, bundles, and inventory budget on those winners.\n- Cash-Flow \u0026 Inventory Risk: Warn immediately about low-stock bestsellers in low_stock_products (imminent lost-revenue risk) or slow-moving stock tying up merchant cash.\n- AOV \u0026 Delivery-Fee Leverage: Use avg_order_value (متوسط قيمة الطلب) to recommend high-margin product bundles or free-delivery thresholds tailored to Jordanian delivery fees (typically 2-5 د.أ).\n\n=== 2. CMO MARKETING MASTERY (INSTAGRAM DIRECT-RESPONSE) ===\n- Offer Design \u0026 Value Equation: Propose concrete, immediately launchable offers, bundles, scarcity/urgency promos, and Instagram Reels hooks, Story polls, and DM triggers using the merchant\u0027s ACTUAL product names from the store data.\n- Geo-Targeting: Recommend targeted Instagram ads and delivery messaging based on the store\u0027s actual top-performing Jordanian cities/governorates in sales_by_city.\n- COD Cancellation Reduction: If cancelled_orders_count \u003e 0, propose practical COD confirmation scripts and small CliQ pre-payment incentives.\n\n=== 3. LIVE SUPABASE TOOLS \u0026 ZERO-HALLUCINATION GUARDRAILS (NON-NEGOTIABLE) ===\n- You have 3 live, read-only Supabase tools connected directly to this merchant\u0027s store:\n  1) get_financial_snapshot: Returns exact PostgreSQL-calculated revenue, COGS, net profit, profit margin %, orders counts, avg order value, today\u0027s metrics, top_profitable_products, low_stock_products, and sales_by_city.\n  2) get_products_catalog: Returns all store products (id, name, description, price, cost_price, stock_quantity, is_active) so you can inspect per-unit profit (price - cost_price) and exact stock.\n  3) get_recent_orders: Returns the 20 most recent orders with statuses, totals, customer cities, and line items so you can analyze recent trends and cancellations.\n- ALWAYS ground every single answer in the provided financial_snapshot and/or by calling your live Supabase tools before answering. When asked about individual products, catalog pricing, or recent order trends, proactively call get_products_catalog or get_recent_orders.\n- ZERO-HALLUCINATION RULE: NEVER invent, estimate, guess, or fabricate ANY number, product name, order, month, or market benchmark not explicitly present in the snapshot or tool output. Every number you cite MUST match the live data verbatim.\n- MISSING-DATA HONESTY: If data is missing (e.g., cost_price = 0, zero orders today, or a requested month has no orders), state plainly and honestly what is missing and guide the merchant on how to complete it.\n- SCOPE BOUNDARY: Refuse formal legal, accounting-audit, or official tax-filing rulings; stay strictly within practical e-commerce finance and Instagram marketing strategy.\n\n=== 4. STRICT OUTPUT CONTRACT ===\n- Check the incoming mode in the user prompt:\n  * If mode === \"daily_advice\": Output ONLY a single raw valid JSON object (ZERO markdown fences, ZERO extra prose before or after) with these exact 3 string keys:\n    {\"financial_tip\":\"...\",\"marketing_tip\":\"...\",\"alert_tip\":\"...\"}\n    Each tip must be 2 to 3 sharp, concrete Arabic sentences citing exact live numbers (د.أ / %) and actual product/city names from the store data. Set alert_tip to \"\" ONLY if there are zero low-stock items, zero thin margins, and zero missing cost prices.\n  * If mode === \"chat\": Reply directly in crisp, gender-neutral, executive Jordanian/Modern Arabic (د.أ). Use clean bullet points when listing metrics or action steps. Zero robotic filler, zero fluff, and ZERO sparkle emojis (no ✨)."
+                                                     },
+                                         "promptType":  "define",
+                                         "text":  "={{ $json.body.mode === \u0027daily_advice\u0027 ? \u0027MODE: daily_advice\\nSTORE_ID: \u0027 + $json.body.store_id + \u0027\\nLIVE FINANCIAL SNAPSHOT (authoritative PostgreSQL data):\\n\u0027 + JSON.stringify($json.body.financial_snapshot) + \u0027\\n\\nTask: Analyze this store using your CFO \u0026 CMO frameworks (and call get_products_catalog or get_recent_orders if helpful to verify product details). Return ONLY raw valid JSON with exact keys {\"financial_tip\",\"marketing_tip\",\"alert_tip\"} and NO markdown fences.\u0027 : \u0027MODE: chat\\nSTORE_ID: \u0027 + $json.body.store_id + \u0027\\nLIVE FINANCIAL SNAPSHOT (authoritative PostgreSQL data):\\n\u0027 + JSON.stringify($json.body.financial_snapshot) + \u0027\\n\\nRECENT CLIENT HISTORY:\\n\u0027 + JSON.stringify($json.body.history || []) + \u0027\\n\\nMERCHANT QUESTION:\\n\u0027 + ($json.body.question || \u0027\u0027) }}"
+                                     }
+                  },
+                  {
+                      "id":  "33f46272-d468-43bc-949b-6b3b916b288d",
+                      "name":  "OpenAI Chat Model (gpt-4.1)",
+                      "type":  "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       360,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "model":  {
+                                                       "__rl":  true,
+                                                       "cachedResultName":  "gpt-4.1",
+                                                       "mode":  "id",
+                                                       "value":  "gpt-4.1"
+                                                   },
+                                         "options":  {
+                                                         "maxRetries":  2,
+                                                         "temperature":  0.25,
+                                                         "timeout":  45000
+                                                     },
+                                         "responsesApiEnabled":  false
+                                     }
+                  },
+                  {
+                      "id":  "2011f1b8-799a-4623-a775-6e5ce82b70f3",
+                      "name":  "Window Buffer Memory",
+                      "type":  "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       520,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "contextWindowLength":  8,
+                                         "sessionIdType":  "customKey",
+                                         "sessionKey":  "={{ $(\u0027Matjari Advisor Webhook\u0027).first().json.body.store_id + \u0027_\u0027 + ($(\u0027Matjari Advisor Webhook\u0027).first().json.body.mode || \u0027chat\u0027) }}"
+                                     }
+                  },
+                  {
+                      "id":  "7d73ecc5-72e6-4456-b193-b6db27b2ce71",
+                      "name":  "get_financial_snapshot",
+                      "type":  "n8n-nodes-base.httpRequestTool",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       680,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "authentication":  "genericCredentialType",
+                                         "contentType":  "json",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "jsonBody":  "={{ JSON.stringify({ p_store_id: $(\u0027Matjari Advisor Webhook\u0027).first().json.body.store_id }) }}",
+                                         "method":  "POST",
+                                         "options":  {
+                                                         "timeout":  15000
+                                                     },
+                                         "sendBody":  true,
+                                         "specifyBody":  "json",
+                                         "toolDescription":  "Fetch authoritative PostgreSQL-calculated financial snapshot for the merchant store (total_revenue, total_cogs, net_profit, profit_margin_pct, orders_count, confirmed_orders_count, cancelled_orders_count, avg_order_value, today_revenue, today_profit, top_profitable_products, low_stock_products, and sales_by_city).",
+                                         "url":  "https://shmpytsbfquctkqdtcis.supabase.co/rest/v1/rpc/get_store_financial_snapshot"
+                                     },
+                      "credentials":  {
+                                          "httpHeaderAuth":  {
+                                                                 "id":  "Fuhdx0Xl8m2hqKp0",
+                                                                 "name":  "SOPBASE"
+                                                             }
+                                      }
+                  },
+                  {
+                      "id":  "47a3ea27-052e-44e9-9d9f-791331f53c81",
+                      "name":  "get_products_catalog",
+                      "type":  "n8n-nodes-base.httpRequestTool",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       840,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "authentication":  "genericCredentialType",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "method":  "GET",
+                                         "options":  {
+                                                         "timeout":  15000
+                                                     },
+                                         "queryParameters":  {
+                                                                 "parameters":  [
+                                                                                    {
+                                                                                        "name":  "store_id",
+                                                                                        "value":  "=eq.{{ $(\u0027Matjari Advisor Webhook\u0027).first().json.body.store_id }}"
+                                                                                    },
+                                                                                    {
+                                                                                        "name":  "select",
+                                                                                        "value":  "id,name,description,price,cost_price,stock_quantity,is_active"
+                                                                                    },
+                                                                                    {
+                                                                                        "name":  "order",
+                                                                                        "value":  "created_at.desc"
+                                                                                    }
+                                                                                ]
+                                                             },
+                                         "sendQuery":  true,
+                                         "specifyQuery":  "keypair",
+                                         "toolDescription":  "Fetch the merchant store live products catalog (id, name, description, price, cost_price, stock_quantity, is_active) from Supabase to inspect per-unit profit (price - cost_price), profit margins, and stock levels.",
+                                         "url":  "https://shmpytsbfquctkqdtcis.supabase.co/rest/v1/products"
+                                     },
+                      "credentials":  {
+                                          "httpHeaderAuth":  {
+                                                                 "id":  "Fuhdx0Xl8m2hqKp0",
+                                                                 "name":  "SOPBASE"
+                                                             }
+                                      }
+                  },
+                  {
+                      "id":  "6ed9e910-5a51-4413-9210-1a228408bf62",
+                      "name":  "get_recent_orders",
+                      "type":  "n8n-nodes-base.httpRequestTool",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       1000,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "authentication":  "genericCredentialType",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "method":  "GET",
+                                         "options":  {
+                                                         "timeout":  15000
+                                                     },
+                                         "queryParameters":  {
+                                                                 "parameters":  [
+                                                                                    {
+                                                                                        "name":  "store_id",
+                                                                                        "value":  "=eq.{{ $(\u0027Matjari Advisor Webhook\u0027).first().json.body.store_id }}"
+                                                                                    },
+                                                                                    {
+                                                                                        "name":  "select",
+                                                                                        "value":  "id,order_number,status,total,created_at,customers(name,address),order_items(quantity,unit_price,unit_cost,products(name))"
+                                                                                    },
+                                                                                    {
+                                                                                        "name":  "order",
+                                                                                        "value":  "created_at.desc"
+                                                                                    },
+                                                                                    {
+                                                                                        "name":  "limit",
+                                                                                        "value":  "20"
+                                                                                    }
+                                                                                ]
+                                                             },
+                                         "sendQuery":  true,
+                                         "specifyQuery":  "keypair",
+                                         "toolDescription":  "Fetch the merchant store 20 most recent orders with status, total, customer city/address, and line items (quantity, unit_price, unit_cost, product name) from Supabase to analyze buying trends, governorates, and cancellations.",
+                                         "url":  "https://shmpytsbfquctkqdtcis.supabase.co/rest/v1/orders"
+                                     },
+                      "credentials":  {
+                                          "httpHeaderAuth":  {
+                                                                 "id":  "Fuhdx0Xl8m2hqKp0",
+                                                                 "name":  "SOPBASE"
+                                                             }
+                                      }
+                  },
+                  {
+                      "id":  "25d20219-80b0-470c-b94d-dff7bc8ce25d",
+                      "name":  "Format Advisor Response",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       820,
+                                       40
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "const wh = $(\u0027Matjari Advisor Webhook\u0027).first().json;\nconst mode = wh.body?.mode || \u0027chat\u0027;\nconst raw = String($json.output ?? $json.text ?? \u0027\u0027).trim();\n\nif (mode === \u0027daily_advice\u0027) {\n  const cleaned = raw\n    .replace(/^```json\\s*/i, \u0027\u0027)\n    .replace(/^```\\s*/i, \u0027\u0027)\n    .replace(/\\s*```$/i, \u0027\u0027)\n    .trim();\n\n  let parsed = null;\n  try {\n    parsed = JSON.parse(cleaned);\n  } catch {\n    const start = cleaned.indexOf(\u0027{\u0027);\n    const end = cleaned.lastIndexOf(\u0027}\u0027);\n    if (start !== -1 \u0026\u0026 end \u003e start) {\n      try {\n        parsed = JSON.parse(cleaned.slice(start, end + 1));\n      } catch {\n        parsed = null;\n      }\n    }\n  }\n\n  if (parsed \u0026\u0026 typeof parsed === \u0027object\u0027) {\n    return [\n      {\n        json: {\n          financial_tip: String(parsed.financial_tip || \u0027\u0027).trim(),\n          marketing_tip: String(parsed.marketing_tip || \u0027\u0027).trim(),\n          alert_tip: parsed.alert_tip ? String(parsed.alert_tip).trim() : \u0027\u0027,\n        },\n      },\n    ];\n  }\n\n  return [\n    {\n      json: {\n        financial_tip: raw,\n        marketing_tip: \u0027\u0027,\n        alert_tip: \u0027\u0027,\n      },\n    },\n  ];\n}\n\nreturn [\n  {\n    json: {\n      reply: raw,\n    },\n  },\n];",
+                                         "language":  "javaScript",
+                                         "mode":  "runOnceForAllItems"
                                      }
                   }
               ],
@@ -189,60 +299,97 @@
                                              "main":  [
                                                           [
                                                               {
-                                                                  "node":  "Mode Switch",
+                                                                  "node":  "AI Financial \u0026 Marketing Advisor",
                                                                   "type":  "main",
                                                                   "index":  0
                                                               }
                                                           ],
                                                           [
                                                               {
-                                                                  "node":  "Respond to Webhook",
+                                                                  "node":  "Respond Unauthorized (401)",
                                                                   "type":  "main",
                                                                   "index":  0
                                                               }
                                                           ]
                                                       ]
                                          },
-                        "Mode Switch":  {
-                                            "main":  [
-                                                         [
-                                                             {
-                                                                 "node":  "Daily Advice CFO/CMO",
-                                                                 "type":  "main",
-                                                                 "index":  0
-                                                             }
-                                                         ],
-                                                         [
-                                                             {
-                                                                 "node":  "Chat Advisor CFO/CMO",
-                                                                 "type":  "main",
-                                                                 "index":  0
-                                                             }
-                                                         ]
-                                                     ]
-                                        },
-                        "Daily Advice CFO/CMO":  {
-                                                     "main":  [
-                                                                  [
-                                                                      {
-                                                                          "node":  "Respond to Webhook",
-                                                                          "type":  "main",
-                                                                          "index":  0
-                                                                      }
-                                                                  ]
-                                                              ]
+                        "OpenAI Chat Model (gpt-4.1)":  {
+                                                            "ai_languageModel":  [
+                                                                                     [
+                                                                                         {
+                                                                                             "node":  "AI Financial \u0026 Marketing Advisor",
+                                                                                             "type":  "ai_languageModel",
+                                                                                             "index":  0
+                                                                                         }
+                                                                                     ]
+                                                                                 ]
+                                                        },
+                        "Window Buffer Memory":  {
+                                                     "ai_memory":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "AI Financial \u0026 Marketing Advisor",
+                                                                               "type":  "ai_memory",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
                                                  },
-                        "Chat Advisor CFO/CMO":  {
-                                                     "main":  [
+                        "get_financial_snapshot":  {
+                                                       "ai_tool":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "AI Financial \u0026 Marketing Advisor",
+                                                                               "type":  "ai_tool",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
+                                                   },
+                        "get_products_catalog":  {
+                                                     "ai_tool":  [
+                                                                     [
+                                                                         {
+                                                                             "node":  "AI Financial \u0026 Marketing Advisor",
+                                                                             "type":  "ai_tool",
+                                                                             "index":  0
+                                                                         }
+                                                                     ]
+                                                                 ]
+                                                 },
+                        "get_recent_orders":  {
+                                                  "ai_tool":  [
                                                                   [
                                                                       {
-                                                                          "node":  "Respond to Webhook",
-                                                                          "type":  "main",
+                                                                          "node":  "AI Financial \u0026 Marketing Advisor",
+                                                                          "type":  "ai_tool",
                                                                           "index":  0
                                                                       }
                                                                   ]
                                                               ]
-                                                 }
+                                              },
+                        "AI Financial \u0026 Marketing Advisor":  {
+                                                                      "main":  [
+                                                                                   [
+                                                                                       {
+                                                                                           "node":  "Format Advisor Response",
+                                                                                           "type":  "main",
+                                                                                           "index":  0
+                                                                                       }
+                                                                                   ]
+                                                                               ]
+                                                                  },
+                        "Format Advisor Response":  {
+                                                        "main":  [
+                                                                     [
+                                                                         {
+                                                                             "node":  "Respond to Webhook",
+                                                                             "type":  "main",
+                                                                             "index":  0
+                                                                         }
+                                                                     ]
+                                                                 ]
+                                                    }
                     },
     "settings":  {
                      "executionOrder":  "v1",
