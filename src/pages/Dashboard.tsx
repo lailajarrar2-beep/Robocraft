@@ -5,11 +5,10 @@ import { useStoreData } from "../context/StoreDataContext";
 import { usePwaInstall } from "../hooks/usePwaInstall";
 import { getOrderTotals } from "../utils/analytics";
 import {
-  askAdvisor,
-  buildSnapshotFallbackAdvice,
+  buildSnapshotSummary,
   fetchFinancialSnapshot,
   fetchTodayInsight,
-  saveTodayInsight,
+  invokeAdvisor,
 } from "../services/advisorService";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
@@ -27,12 +26,14 @@ export function Dashboard() {
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(5);
   const [financialTip, setFinancialTip] = useState<string>("");
   const [marketingTip, setMarketingTip] = useState<string>("");
+  const [insightNotice, setInsightNotice] = useState<string | null>(null);
   const [refreshingInsight, setRefreshingInsight] = useState(false);
 
   const loadInsight = useCallback(
     async (forceRefresh = false) => {
       if (!storeId) return;
       setRefreshingInsight(true);
+      setInsightNotice(null);
       try {
         if (!forceRefresh) {
           const cached = await fetchTodayInsight(storeId);
@@ -41,38 +42,24 @@ export function Dashboard() {
             setMarketingTip(cached.marketing_tip);
             return;
           }
+
+          const snapshot = await fetchFinancialSnapshot(storeId);
+          const summary = buildSnapshotSummary(snapshot);
+          setFinancialTip(summary.financial_tip);
+          setMarketingTip(summary.marketing_tip);
+          return;
         }
 
-        const snapshot = await fetchFinancialSnapshot(storeId);
-        const advice = forceRefresh
-          ? await askAdvisor({ storeId, mode: "daily_advice", snapshot })
-          : buildSnapshotFallbackAdvice(snapshot);
-
-        const nextFinancial =
-          advice.financial_tip ||
-          buildSnapshotFallbackAdvice(snapshot).financial_tip;
-        const nextMarketing =
-          advice.marketing_tip ||
-          buildSnapshotFallbackAdvice(snapshot).marketing_tip;
-
-        setFinancialTip(nextFinancial);
-        setMarketingTip(nextMarketing);
-
-        if (forceRefresh) {
-          await saveTodayInsight(
-            storeId,
-            {
-              financial_tip: nextFinancial,
-              marketing_tip: nextMarketing,
-              alert_tip: advice.alert_tip ?? null,
-            },
-            snapshot
-          );
+        const res = await invokeAdvisor({ mode: "daily_advice" });
+        if (res.insight) {
+          setFinancialTip(res.insight.financial_tip);
+          setMarketingTip(res.insight.marketing_tip);
+        }
+        if (res.isConfigNotice && res.errorMessage) {
+          setInsightNotice(res.errorMessage);
         }
       } catch {
-        const fallback = buildSnapshotFallbackAdvice(null);
-        setFinancialTip(fallback.financial_tip);
-        setMarketingTip(fallback.marketing_tip);
+        setInsightNotice("تعذّر تحديث التحليل حالياً. يرجى المحاولة لاحقاً.");
       } finally {
         setRefreshingInsight(false);
       }
@@ -546,6 +533,12 @@ export function Dashboard() {
                 </span>
               </motion.button>
             </div>
+
+            {insightNotice && (
+              <p className="rounded-md bg-amber/15 border border-amber/30 px-3 py-2 font-body text-label-sm text-warning-text">
+                {insightNotice}
+              </p>
+            )}
 
             {/* Financial Tip Block */}
             <div className="rounded-md bg-surface-container/75 border border-surface-container p-3.5 flex flex-col gap-1.5">

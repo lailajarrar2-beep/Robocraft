@@ -3,12 +3,25 @@ import type { DailyInsight, FinancialSnapshot } from "../types";
 
 export type AdvisorMode = "chat" | "daily_advice";
 
-export interface AdvisorWebhookResponse {
+export interface AdvisorHistoryItem {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AdvisorResult {
+  success: boolean;
   reply?: string;
-  financial_tip?: string;
-  marketing_tip?: string;
-  alert_tip?: string | null;
+  insight?: {
+    financial_tip: string;
+    marketing_tip: string;
+    alert_tip: string | null;
+    insight_date: string;
+  };
+  used_snapshot_at?: string;
+  onboarding?: boolean;
   isConfigNotice?: boolean;
+  errorCode?: string;
+  errorMessage?: string;
 }
 
 export async function fetchFinancialSnapshot(
@@ -28,8 +41,6 @@ export async function fetchFinancialSnapshot(
 export async function fetchTodayInsight(
   storeId: string
 ): Promise<DailyInsight | null> {
-  const today = new Date().toISOString().slice(0, 10);
-
   const { data, error } = await supabase
     .from("daily_insights")
     .select(
@@ -47,52 +58,7 @@ export async function fetchTodayInsight(
   return {
     id: String(data.id),
     store_id: String(data.store_id),
-    insight_date: String(data.insight_date ?? today),
-    financial_tip: String(data.financial_tip ?? ""),
-    marketing_tip: String(data.marketing_tip ?? ""),
-    alert_tip: data.alert_tip ? String(data.alert_tip) : null,
-    snapshot: (data.snapshot as FinancialSnapshot | null) ?? null,
-    created_at: data.created_at ? String(data.created_at) : undefined,
-  };
-}
-
-export async function saveTodayInsight(
-  storeId: string,
-  insight: {
-    financial_tip: string;
-    marketing_tip: string;
-    alert_tip?: string | null;
-  },
-  snapshot: FinancialSnapshot | null
-): Promise<DailyInsight | null> {
-  const today = new Date().toISOString().slice(0, 10);
-
-  const { data, error } = await supabase
-    .from("daily_insights")
-    .upsert(
-      {
-        store_id: storeId,
-        insight_date: today,
-        financial_tip: insight.financial_tip,
-        marketing_tip: insight.marketing_tip,
-        alert_tip: insight.alert_tip ?? null,
-        snapshot: snapshot ?? {},
-      },
-      { onConflict: "store_id,insight_date" }
-    )
-    .select(
-      "id, store_id, insight_date, financial_tip, marketing_tip, alert_tip, snapshot, created_at"
-    )
-    .single();
-
-  if (error || !data) {
-    return null;
-  }
-
-  return {
-    id: String(data.id),
-    store_id: String(data.store_id),
-    insight_date: String(data.insight_date),
+    insight_date: String(data.insight_date ?? ""),
     financial_tip: String(data.financial_tip ?? ""),
     marketing_tip: String(data.marketing_tip ?? ""),
     alert_tip: data.alert_tip ? String(data.alert_tip) : null,
@@ -102,18 +68,21 @@ export async function saveTodayInsight(
 }
 
 /**
- * Derive accurate, zero-hallucination Arabic guidance directly from the live
- * PostgreSQL snapshot when the n8n AI webhook is not yet configured.
+ * Grounded Arabic summary directly from the live PostgreSQL financial snapshot
+ * used only as an initial display before the merchant triggers AI analysis or
+ * when N8N_ADVISOR_WEBHOOK_URL has not yet been configured in Supabase Secrets.
  */
-export function buildSnapshotFallbackAdvice(
-  snapshot: FinancialSnapshot | null
-): { financial_tip: string; marketing_tip: string; alert_tip: string | null } {
+export function buildSnapshotSummary(snapshot: FinancialSnapshot | null): {
+  financial_tip: string;
+  marketing_tip: string;
+  alert_tip: string | null;
+} {
   if (!snapshot) {
     return {
       financial_tip:
-        "أضف أسعار الشراء لمنتجاتك لبدء احتساب صافي الأرباح وهامش الربح بدقة تلقائية.",
+        "أضف أسعار الشراء لمنتجاتك ثم اضغط «تحديث التحليل» لتوليد توصية مالية دقيقة من أرقام متجرك.",
       marketing_tip:
-        "ركّز حملاتك على رسائل إنستغرام المباشرة للمنتجات الأعلى طلباً وربحية.",
+        "اضغط «تحديث التحليل» لتوليد خطة تسويقية مخصصة لمتجرك عبر رسائل إنستغرام.",
       alert_tip: null,
     };
   }
@@ -132,72 +101,129 @@ export function buildSnapshotFallbackAdvice(
       : "لا توجد مبيعات مسجّلة حتى الآن؛ تأكد من ضبط سعر الشراء والبيع لكل منتج لقياس هامش الربح فور وصول أول طلب.";
 
   const marketing_tip = topProduct
-    ? `أطلق عرض ترويجي على إنستغرام لمنتج "${topProduct.name}"${
+    ? `ركّز عروض إنستغرام على منتج "${topProduct.name}"${
         topCity && topCity.city !== "غير محدد"
-          ? ` مع استهداف محافظة ${topCity.city}`
+          ? ` في منطقة ${topCity.city}`
           : ""
-      } لرفع متوسط قيمة الطلب (${snapshot.avg_order_value.toFixed(2)} د.أ).`
-    : "أضف صور ووصف واضح لمنتجاتك لزيادة تفاعل العملاء عبر رسائل إنستغرام المباشرة.";
+      } مع متوسط قيمة طلب حالي ${snapshot.avg_order_value.toFixed(2)} د.أ.`
+    : "أضف وصفاً واضحاً لمنتجاتك لزيادة تفاعل العملاء عبر رسائل إنستغرام المباشرة.";
 
   const alert_tip = lowStock
-    ? `تنبيه مخزون: المنتج "${lowStock.name}" وصل إلى ${lowStock.stock_quantity} قطعة فقط — يُنصح بإعادة التزويد قريباً.`
+    ? `تنبيه مخزون: المنتج "${lowStock.name}" وصل إلى ${lowStock.stock_quantity} قطعة فقط.`
     : null;
 
   return { financial_tip, marketing_tip, alert_tip };
 }
 
-export async function askAdvisor(params: {
-  storeId: string;
+async function parseInvokeError(
+  error: unknown
+): Promise<{ code: string; message: string; snapshot?: FinancialSnapshot }> {
+  if (error && typeof error === "object" && "context" in error) {
+    const ctx = (error as { context?: unknown }).context;
+    if (ctx instanceof Response) {
+      try {
+        const json = (await ctx.json()) as {
+          error?: string;
+          message?: string;
+          snapshot?: FinancialSnapshot;
+        };
+        return {
+          code: json.error ?? `HTTP_${ctx.status}`,
+          message:
+            json.message ?? "تعذّر إتمام الطلب من خادم المستشار الذكي.",
+          snapshot: json.snapshot,
+        };
+      } catch {
+        return {
+          code: `HTTP_${ctx.status}`,
+          message: `تعذّر الاتصال بخدمة المستشار الذكي (${ctx.status}).`,
+        };
+      }
+    }
+  }
+
+  return {
+    code: "NETWORK_ERROR",
+    message:
+      error instanceof Error
+        ? error.message
+        : "تعذّر الاتصال بخدمة المستشار الذكي حالياً.",
+  };
+}
+
+export async function invokeAdvisor(params: {
   mode: AdvisorMode;
   question?: string;
-  snapshot: FinancialSnapshot | null;
-}): Promise<AdvisorWebhookResponse> {
-  const webhookUrl = import.meta.env.VITE_ADVISOR_WEBHOOK_URL as
-    | string
-    | undefined;
+  history?: AdvisorHistoryItem[];
+}): Promise<AdvisorResult> {
+  const { data, error } = await supabase.functions.invoke("ai-advisor", {
+    body: {
+      mode: params.mode,
+      question: params.question ?? "",
+      history: (params.history ?? []).slice(-6),
+    },
+  });
 
-  const snapshot =
-    params.snapshot ?? (await fetchFinancialSnapshot(params.storeId));
+  if (error) {
+    const parsed = await parseInvokeError(error);
 
-  if (!webhookUrl || !webhookUrl.trim()) {
-    const fallback = buildSnapshotFallbackAdvice(snapshot);
+    if (parsed.code === "N8N_NOT_CONFIGURED") {
+      const snap = parsed.snapshot ?? null;
+      const summary = buildSnapshotSummary(snap);
 
-    if (params.mode === "daily_advice") {
+      if (params.mode === "daily_advice") {
+        return {
+          success: false,
+          isConfigNotice: true,
+          errorCode: parsed.code,
+          errorMessage: parsed.message,
+          insight: {
+            ...summary,
+            insight_date: new Date().toISOString().slice(0, 10),
+          },
+        };
+      }
+
+      const liveNumbers = snap
+        ? `\n\nأرقام متجرك الحقيقية من قاعدة البيانات الآن:\n• إجمالي الإيرادات: ${snap.total_revenue.toFixed(2)} د.أ\n• تكلفة البضاعة (COGS): ${snap.total_cogs.toFixed(2)} د.أ\n• صافي الأرباح: ${snap.net_profit.toFixed(2)} د.أ (هامش ${snap.profit_margin_pct}%)\n• متوسط قيمة الطلب: ${snap.avg_order_value.toFixed(2)} د.أ`
+        : "";
+
       return {
-        ...fallback,
+        success: false,
         isConfigNotice: true,
+        errorCode: parsed.code,
+        errorMessage: parsed.message,
+        reply: `${parsed.message}${liveNumbers}`,
       };
     }
 
-    const statsSummary = snapshot
-      ? `\n\nملخص أرقام متجرك الحقيقية الآن:\n• إجمالي الإيرادات: ${snapshot.total_revenue.toFixed(2)} د.أ\n• تكلفة البضاعة (COGS): ${snapshot.total_cogs.toFixed(2)} د.أ\n• صافي الأرباح: ${snapshot.net_profit.toFixed(2)} د.أ (هامش ${snapshot.profit_margin_pct}%)\n• متوسط قيمة الطلب: ${snapshot.avg_order_value.toFixed(2)} د.أ${
-          snapshot.top_profitable_products[0]
-            ? `\n• أعلى منتج ربحية: ${snapshot.top_profitable_products[0].name} (+${snapshot.top_profitable_products[0].unit_profit.toFixed(2)} د.أ / قطعة)`
-            : ""
-        }`
-      : "";
-
     return {
-      reply: `لم يتم ربط رابط n8n للمستشار الذكي بعد (أضف المتغير VITE_ADVISOR_WEBHOOK_URL في ملف .env لتفعيل الردود الذكية الكاملة).${statsSummary}`,
+      success: false,
       isConfigNotice: true,
+      errorCode: parsed.code,
+      errorMessage: parsed.message,
+      reply: parsed.message,
     };
   }
 
-  const response = await fetch(webhookUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      store_id: params.storeId,
-      mode: params.mode,
-      question: params.question ?? "",
-      financial_snapshot: snapshot,
-    }),
-  });
+  const payload = (data ?? {}) as {
+    success?: boolean;
+    reply?: string;
+    insight?: {
+      financial_tip: string;
+      marketing_tip: string;
+      alert_tip: string | null;
+      insight_date: string;
+    };
+    used_snapshot_at?: string;
+    onboarding?: boolean;
+  };
 
-  if (!response.ok) {
-    throw new Error(`تعذّر الاتصال بخدمة المستشار الذكي (${response.status}).`);
-  }
-
-  const data = (await response.json()) as AdvisorWebhookResponse;
-  return data;
+  return {
+    success: Boolean(payload.success ?? true),
+    reply: payload.reply,
+    insight: payload.insight,
+    used_snapshot_at: payload.used_snapshot_at,
+    onboarding: payload.onboarding,
+  };
 }

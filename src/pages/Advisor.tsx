@@ -10,11 +10,10 @@ import { useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
 import {
-  askAdvisor,
-  buildSnapshotFallbackAdvice,
+  buildSnapshotSummary,
   fetchFinancialSnapshot,
   fetchTodayInsight,
-  saveTodayInsight,
+  invokeAdvisor,
 } from "../services/advisorService";
 import type { AdvisorChatMessage, FinancialSnapshot } from "../types";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
@@ -46,6 +45,7 @@ export function Advisor() {
   const [financialTip, setFinancialTip] = useState("");
   const [marketingTip, setMarketingTip] = useState("");
   const [alertTip, setAlertTip] = useState<string | null>(null);
+  const [adviceNotice, setAdviceNotice] = useState<string | null>(null);
   const [refreshingAdvice, setRefreshingAdvice] = useState(false);
 
   const [messages, setMessages] = useState<AdvisorChatMessage[]>([]);
@@ -67,6 +67,7 @@ export function Advisor() {
     async (forceGenerate = false) => {
       if (!storeId) return;
       setRefreshingAdvice(true);
+      setAdviceNotice(null);
       try {
         const liveSnapshot = await fetchFinancialSnapshot(storeId);
         if (liveSnapshot) {
@@ -81,36 +82,25 @@ export function Advisor() {
             setAlertTip(cached.alert_tip ?? null);
             return;
           }
+
+          const summary = buildSnapshotSummary(liveSnapshot);
+          setFinancialTip(summary.financial_tip);
+          setMarketingTip(summary.marketing_tip);
+          setAlertTip(summary.alert_tip);
+          return;
         }
 
-        const result = forceGenerate
-          ? await askAdvisor({
-              storeId,
-              mode: "daily_advice",
-              snapshot: liveSnapshot,
-            })
-          : buildSnapshotFallbackAdvice(liveSnapshot);
-
-        const fallback = buildSnapshotFallbackAdvice(liveSnapshot);
-        const nextFinancial = result.financial_tip || fallback.financial_tip;
-        const nextMarketing = result.marketing_tip || fallback.marketing_tip;
-        const nextAlert = result.alert_tip ?? fallback.alert_tip;
-
-        setFinancialTip(nextFinancial);
-        setMarketingTip(nextMarketing);
-        setAlertTip(nextAlert);
-
-        if (forceGenerate) {
-          await saveTodayInsight(
-            storeId,
-            {
-              financial_tip: nextFinancial,
-              marketing_tip: nextMarketing,
-              alert_tip: nextAlert,
-            },
-            liveSnapshot
-          );
+        const res = await invokeAdvisor({ mode: "daily_advice" });
+        if (res.insight) {
+          setFinancialTip(res.insight.financial_tip);
+          setMarketingTip(res.insight.marketing_tip);
+          setAlertTip(res.insight.alert_tip);
         }
+        if (res.isConfigNotice && res.errorMessage) {
+          setAdviceNotice(res.errorMessage);
+        }
+      } catch {
+        setAdviceNotice("تعذّر توليد نصيحة اليوم حالياً. يرجى المحاولة لاحقاً.");
       } finally {
         setRefreshingAdvice(false);
       }
@@ -131,6 +121,11 @@ export function Advisor() {
       const trimmed = questionText.trim();
       if (!trimmed || sending) return;
 
+      const priorHistory = messages
+        .filter((m) => !m.isConfigNotice)
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content }));
+
       const userMsg: AdvisorChatMessage = {
         id: `u-${Date.now()}`,
         role: "user",
@@ -143,17 +138,10 @@ export function Advisor() {
       setSending(true);
 
       try {
-        const liveSnapshot =
-          snapshot ?? (storeId ? await fetchFinancialSnapshot(storeId) : null);
-        if (liveSnapshot && !snapshot) {
-          setSnapshot(liveSnapshot);
-        }
-
-        const res = await askAdvisor({
-          storeId: storeId ?? "",
+        const res = await invokeAdvisor({
           mode: "chat",
           question: trimmed,
-          snapshot: liveSnapshot,
+          history: priorHistory,
         });
 
         const assistantMsg: AdvisorChatMessage = {
@@ -161,6 +149,7 @@ export function Advisor() {
           role: "assistant",
           content:
             res.reply ||
+            res.errorMessage ||
             "تم استلام سؤالك وتحليل أرقام المتجر. جرّب صياغة السؤال بتفاصيل إضافية.",
           timestamp: nowArabicTime(),
           isConfigNotice: res.isConfigNotice,
@@ -184,7 +173,7 @@ export function Advisor() {
         setSending(false);
       }
     },
-    [sending, snapshot, storeId]
+    [messages, sending]
   );
 
   // Immediately submit question arriving from the Top Floating AI Command Bar (?q=...)
@@ -308,6 +297,11 @@ export function Advisor() {
 
             {/* Daily Advice Cards */}
             <div className="flex flex-col gap-3">
+              {adviceNotice && (
+                <div className="rounded-md bg-amber/15 border border-amber/30 p-3 font-body text-label-sm text-warning-text">
+                  {adviceNotice}
+                </div>
+              )}
               <div className="rounded-md bg-surface-container/80 border border-surface-container p-3.5 flex flex-col gap-1.5">
                 <span className="self-start inline-flex items-center gap-1 rounded-full bg-success/15 text-success-text px-2.5 py-0.5 font-label text-label-sm">
                   <span
