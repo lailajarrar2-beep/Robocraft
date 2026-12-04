@@ -120,6 +120,8 @@ function extractCity(address: string | null | undefined): string {
 }
 
 export function StoreDataProvider({ children }: { children: ReactNode }) {
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const [lowStockThreshold, setLowStockThreshold] = useState<number>(5);
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -131,7 +133,12 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     setError(null);
 
     try {
-      const [productsRes, ordersRes, convsRes] = await Promise.all([
+      const [storeRes, productsRes, ordersRes, convsRes] = await Promise.all([
+        supabase
+          .from("stores")
+          .select("id, low_stock_threshold")
+          .limit(1)
+          .maybeSingle(),
         supabase
           .from("products")
           .select(
@@ -153,6 +160,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
               product_id,
               quantity,
               unit_price,
+              unit_cost,
               products ( name, cost_price )
             )
           `
@@ -173,6 +181,14 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           )
           .order("last_message_at", { ascending: false }),
       ]);
+
+      if (storeRes.data) {
+        setStoreId(String(storeRes.data.id));
+        setLowStockThreshold(Number(storeRes.data.low_stock_threshold ?? 5));
+      }
+      const resolvedThreshold = Number(
+        storeRes.data?.low_stock_threshold ?? 5
+      );
 
       if (productsRes.error || ordersRes.error || convsRes.error) {
         const firstErr =
@@ -196,7 +212,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         price: Number(row.price ?? 0),
         costPrice: Number(row.cost_price ?? 0),
         stockQuantity: Number(row.stock_quantity ?? 0),
-        lowStockThreshold: 5,
+        lowStockThreshold: resolvedThreshold,
         botActive: Boolean(row.is_active ?? true),
         imageUrl: "",
         createdAt: String(row.created_at ?? new Date().toISOString()),
@@ -226,7 +242,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
             productName: prod?.name ? String(prod.name) : "منتج",
             quantity: Number(it.quantity ?? 1),
             unitPrice: Number(it.unit_price ?? 0),
-            unitCost: Number(prod?.cost_price ?? 0),
+            unitCost:
+              Number(it.unit_cost ?? 0) > 0
+                ? Number(it.unit_cost)
+                : Number(prod?.cost_price ?? 0),
             imageUrl: "",
           };
         });
@@ -336,9 +355,24 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
   const addProduct = useCallback(
     async (draft: ProductDraft) => {
+      let resolvedStoreId = storeId;
+      if (!resolvedStoreId) {
+        const { data: rpcStoreId } = await supabase.rpc("get_my_store_id");
+        if (rpcStoreId) {
+          resolvedStoreId = String(rpcStoreId);
+          setStoreId(resolvedStoreId);
+        }
+      }
+
+      if (!resolvedStoreId) {
+        setError("تعذّر تحديد معرف المتجر لإضافة المنتج.");
+        return;
+      }
+
       const { data, error: insertErr } = await supabase
         .from("products")
         .insert({
+          store_id: resolvedStoreId,
           name: draft.name.trim(),
           description: draft.subtitle.trim() || null,
           price: Number(draft.price),
@@ -365,7 +399,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           price: Number(data.price ?? 0),
           costPrice: Number(data.cost_price ?? 0),
           stockQuantity: Number(data.stock_quantity ?? 0),
-          lowStockThreshold: 5,
+          lowStockThreshold,
           botActive: Boolean(data.is_active ?? true),
           imageUrl: "",
           createdAt: String(data.created_at ?? new Date().toISOString()),
@@ -373,7 +407,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         setProducts((prev) => [created, ...prev]);
       }
     },
-    []
+    [lowStockThreshold, storeId]
   );
 
   const updateProduct = useCallback(

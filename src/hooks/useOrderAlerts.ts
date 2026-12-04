@@ -64,6 +64,54 @@ export function useOrderAlerts() {
         {
           event: "INSERT",
           schema: "public",
+          table: "notifications",
+        },
+        (payload) => {
+          const row = payload.new as {
+            id?: string;
+            type?: string;
+            payload?: Record<string, unknown>;
+            is_read?: boolean;
+            created_at?: string;
+          };
+          const meta = row.payload ?? {};
+          const type =
+            row.type === "low_stock"
+              ? "low_stock"
+              : row.type === "handoff"
+                ? "handoff"
+                : "new_order";
+          const title =
+            type === "low_stock"
+              ? `مخزون منخفض: ${String(meta.product_name ?? "منتج")}`
+              : type === "handoff"
+                ? `محادثة تحتاج تدخل: ${String(meta.customer_name ?? "عميل")}`
+                : `طلب جديد ${meta.order_number ? `#ORD-${meta.order_number}` : ""}`.trim();
+          const subtitle =
+            type === "low_stock"
+              ? `المتبقي ${String(meta.stock_quantity ?? 0)} قطع`
+              : meta.total !== undefined
+                ? `${Number(meta.total).toFixed(2)} د.أ • الآن`
+                : "الآن";
+
+          setAlerts((prev) => [
+            {
+              id: row.id ?? `notif-${Date.now()}`,
+              type,
+              title,
+              subtitle,
+              unread: !row.is_read,
+              createdAt: row.created_at ?? new Date().toISOString(),
+            },
+            ...prev.slice(0, 14),
+          ]);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
           table: "orders",
         },
         (payload) => {
