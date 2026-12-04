@@ -1,31 +1,36 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./components/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
-import { DashboardLayout } from "./components/DashboardLayout";
+import { StoreDataProvider } from "./context/StoreDataContext";
+import { AppShell } from "./layouts/AppShell";
 import { LoginPage } from "./pages/LoginPage";
-import { HomePage } from "./pages/HomePage";
-import { InboxPage } from "./pages/InboxPage";
-import { OrdersPage } from "./pages/OrdersPage";
-import { ProductsPage } from "./pages/ProductsPage";
+import { Dashboard } from "./pages/Dashboard";
+import { Inbox } from "./pages/Inbox";
+import { Orders } from "./pages/Orders";
+import { Products } from "./pages/Products";
+import { Reports } from "./pages/Reports";
 
 export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
+        <StoreDataProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
 
-          <Route element={<ProtectedRoute />}>
-            <Route element={<DashboardLayout />}>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/inbox" element={<InboxPage />} />
-              <Route path="/orders" element={<OrdersPage />} />
-              <Route path="/products" element={<ProductsPage />} />
+            <Route element={<ProtectedRoute />}>
+              <Route element={<AppShell />}>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/inbox" element={<Inbox />} />
+                <Route path="/orders" element={<Orders />} />
+                <Route path="/products" element={<Products />} />
+                <Route path="/reports" element={<Reports />} />
+              </Route>
             </Route>
-          </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </StoreDataProvider>
       </AuthProvider>
     </BrowserRouter>
   );

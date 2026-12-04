@@ -1,0 +1,741 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useStoreData } from "../context/StoreDataContext";
+import type { Product, ProductCategory } from "../types";
+import { AnimatedNumber } from "../components/motion/AnimatedNumber";
+import {
+  SPRING_PILL,
+  SPRING_POPOVER,
+  StaggerCard,
+  StaggerSection,
+} from "../components/motion/SpatialMotion";
+
+const CATEGORIES: ("الكل" | ProductCategory)[] = [
+  "الكل",
+  "عطور",
+  "أزياء",
+  "هدايا المنزل",
+  "إكسسوارات",
+];
+
+export function Products() {
+  const {
+    products,
+    error,
+    addProduct,
+    updateProduct,
+    adjustStock,
+    toggleProductBot,
+  } = useStoreData();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const reduced = useReducedMotion();
+
+  const [selectedCategory, setSelectedCategory] = useState<
+    "الكل" | ProductCategory
+  >("الكل");
+  const [search, setSearch] = useState("");
+  const [editingCostId, setEditingCostId] = useState<string | null>(null);
+  const [inlineCostVal, setInlineCostVal] = useState("");
+
+  // Modal state (Add or Edit)
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [name, setName] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [category, setCategory] = useState<ProductCategory>("عطور");
+  const [priceStr, setPriceStr] = useState("10.00");
+  const [costPriceStr, setCostPriceStr] = useState("4.00");
+  const [stockStr, setStockStr] = useState("10");
+  const [botActive, setBotActive] = useState(true);
+
+  useEffect(() => {
+    if (searchParams.get("add") === "1") {
+      openAddModal();
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  function openAddModal() {
+    setEditingProduct(null);
+    setName("");
+    setSubtitle("");
+    setCategory("عطور");
+    setPriceStr("10.00");
+    setCostPriceStr("4.00");
+    setStockStr("10");
+    setBotActive(true);
+    setModalOpen(true);
+  }
+
+  function openEditModal(product: Product) {
+    setEditingProduct(product);
+    setName(product.name);
+    setSubtitle(product.subtitle);
+    setCategory(product.category);
+    setPriceStr(product.price.toFixed(2));
+    setCostPriceStr(product.costPrice.toFixed(2));
+    setStockStr(String(product.stockQuantity));
+    setBotActive(product.botActive);
+    setModalOpen(true);
+  }
+
+  async function handleModalSubmit(e: FormEvent) {
+    e.preventDefault();
+    const parsedPrice = Math.max(0, Number(priceStr) || 0);
+    const parsedCost = Math.max(0, Number(costPriceStr) || 0);
+    const parsedStock = Math.max(0, Math.round(Number(stockStr) || 0));
+
+    if (!name.trim()) return;
+
+    if (editingProduct) {
+      await updateProduct(editingProduct.id, {
+        name: name.trim(),
+        subtitle: subtitle.trim() || "منتج متجر إنستغرام",
+        category,
+        price: parsedPrice,
+        costPrice: parsedCost,
+        stockQuantity: parsedStock,
+        botActive,
+      });
+    } else {
+      await addProduct({
+        name: name.trim(),
+        subtitle: subtitle.trim() || "منتج جديد",
+        category,
+        price: parsedPrice,
+        costPrice: parsedCost,
+        stockQuantity: parsedStock,
+        botActive,
+      });
+    }
+
+    setModalOpen(false);
+  }
+
+  function startInlineCostEdit(product: Product) {
+    setEditingCostId(product.id);
+    setInlineCostVal(product.costPrice.toFixed(2));
+  }
+
+  async function commitInlineCost(productId: string) {
+    const val = Math.max(0, Number(inlineCostVal) || 0);
+    await updateProduct(productId, { costPrice: Number(val.toFixed(2)) });
+    setEditingCostId(null);
+  }
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (selectedCategory !== "الكل" && p.category !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.subtitle.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+      );
+    });
+  }, [products, selectedCategory, search]);
+
+  const kpis = useMemo(() => {
+    const total = products.length;
+    const activeBot = products.filter((p) => p.botActive).length;
+    const lowStock = products.filter(
+      (p) => p.stockQuantity <= p.lowStockThreshold
+    ).length;
+    const avgMargin =
+      total > 0
+        ? products.reduce((acc, p) => {
+            if (p.price <= 0) return acc;
+            return acc + ((p.price - p.costPrice) / p.price) * 100;
+          }, 0) / total
+        : 0;
+    return { total, activeBot, lowStock, avgMargin };
+  }, [products]);
+
+  // Live modal profit calculation
+  const liveModalPrice = Math.max(0, Number(priceStr) || 0);
+  const liveModalCost = Math.max(0, Number(costPriceStr) || 0);
+  const liveModalProfit = liveModalPrice - liveModalCost;
+  const liveModalMargin =
+    liveModalPrice > 0 ? (liveModalProfit / liveModalPrice) * 100 : 0;
+
+  return (
+    <div className="flex flex-col gap-5 flex-1">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 px-1">
+        <div>
+          <h1 className="font-display text-display-lg-mobile md:text-display-lg text-ink">
+            المنتجات والمخزون
+          </h1>
+          <p className="font-body text-body-md text-ink/85 mt-1">
+            أدر أسعار البيع والشراء، صافي الربح لكل قطعة، وتفعيل المنتجات في بوت
+            إنستغرام
+          </p>
+        </div>
+
+        <motion.button
+          type="button"
+          whileTap={reduced ? undefined : { scale: 0.97 }}
+          onClick={openAddModal}
+          className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-5 py-2.5 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors"
+        >
+          <span
+            className="material-symbols-outlined text-[18px]"
+            aria-hidden="true"
+          >
+            add
+          </span>
+          <span>إضافة منتج</span>
+        </motion.button>
+      </div>
+
+      {error && (
+        <div className="rounded-lg bg-danger/10 border border-danger/25 px-4 py-3 text-body-sm text-danger-text">
+          تعذّر تحميل المنتجات: {error}
+        </div>
+      )}
+
+      {/* Top Row: 3 Compact KPI Summary Cards */}
+      <StaggerSection className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+        <StaggerCard className="rounded-lg liquid-glass p-4 flex items-center justify-between gap-3">
+          <div>
+            <span className="font-label text-label-md text-ink-muted">
+              إجمالي المنتجات
+            </span>
+            <p className="font-headline text-headline-md text-ink tabular-nums mt-0.5">
+              <AnimatedNumber value={kpis.total} suffix=" منتج" />
+            </p>
+            <span className="font-body text-label-sm text-success-text tabular-nums">
+              متوسط هامش الربح {kpis.avgMargin.toFixed(0)}%
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-full bg-surface-container/80 text-ink flex items-center justify-center shrink-0">
+            <span
+              className="material-symbols-outlined text-[20px]"
+              aria-hidden="true"
+            >
+              inventory_2
+            </span>
+          </span>
+        </StaggerCard>
+
+        <StaggerCard className="rounded-lg liquid-glass p-4 flex items-center justify-between gap-3">
+          <div>
+            <span className="font-label text-label-md text-ink-muted">
+              نشط ببوت إنستغرام
+            </span>
+            <p className="font-headline text-headline-md text-success-text tabular-nums mt-0.5">
+              <AnimatedNumber value={kpis.activeBot} suffix=" منتج" />
+            </p>
+            <span className="font-body text-label-sm text-ink-muted">
+              متاح للطلب التلقائي
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-full bg-success/15 text-success-text flex items-center justify-center shrink-0">
+            <span
+              className="material-symbols-outlined text-[20px]"
+              aria-hidden="true"
+            >
+              smart_toy
+            </span>
+          </span>
+        </StaggerCard>
+
+        <StaggerCard className="rounded-lg liquid-glass p-4 flex items-center justify-between gap-3">
+          <div>
+            <span className="font-label text-label-md text-ink-muted">
+              مخزون منخفض
+            </span>
+            <p className="font-headline text-headline-md text-warning-text tabular-nums mt-0.5">
+              <AnimatedNumber value={kpis.lowStock} suffix=" منتجات" />
+            </p>
+            <span className="font-body text-label-sm text-ink-muted">
+              5 قطع أو أقل
+            </span>
+          </div>
+          <span className="w-10 h-10 rounded-full bg-amber/15 text-warning-text flex items-center justify-center shrink-0">
+            <span
+              className="material-symbols-outlined text-[20px]"
+              aria-hidden="true"
+            >
+              warning
+            </span>
+          </span>
+        </StaggerCard>
+      </StaggerSection>
+
+      {/* Category Pills & Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-full liquid-glass-pill p-1">
+          {CATEGORIES.map((cat) => {
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className="relative rounded-full px-4 py-1.5 font-label text-label-md transition-colors"
+              >
+                {active && (
+                  <motion.span
+                    layoutId="productsCategoryPill"
+                    transition={SPRING_PILL}
+                    className="absolute inset-0 rounded-full bg-primary shadow-sm"
+                  />
+                )}
+                <span
+                  className={`relative z-10 ${
+                    active ? "text-on-primary" : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {cat === "الكل" ? `الكل (${products.length})` : cat}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2 rounded-full liquid-glass-pill px-3.5 py-1.5">
+          <span
+            className="material-symbols-outlined text-[16px] text-ink-muted"
+            aria-hidden="true"
+          >
+            search
+          </span>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="بحث باسم المنتج..."
+            aria-label="بحث باسم المنتج"
+            className="bg-transparent border-0 p-0 text-body-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-0 w-44"
+          />
+        </div>
+      </div>
+
+      {/* Frosted Product Catalog Table with Cost Price & Net Profit / Unit */}
+      <section className="flex-1 rounded-lg liquid-glass p-5 overflow-x-auto">
+        <table className="w-full text-right border-collapse min-w-[780px]">
+          <thead>
+            <tr className="border-b border-outline/40 text-ink-muted">
+              <th className="pb-3 font-label text-label-md">المنتج</th>
+              <th className="pb-3 font-label text-label-md">التصنيف</th>
+              <th className="pb-3 font-label text-label-md">سعر الشراء</th>
+              <th className="pb-3 font-label text-label-md">سعر البيع</th>
+              <th className="pb-3 font-label text-label-md">
+                صافي الربح / قطعة
+              </th>
+              <th className="pb-3 font-label text-label-md">المخزون</th>
+              <th className="pb-3 font-label text-label-md">مفعل بالبوت</th>
+              <th className="pb-3 font-label text-label-md text-left">إجراء</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-outline/30">
+            {filteredProducts.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={8}
+                  className="py-12 text-center font-body text-body-md text-ink-muted"
+                >
+                  لا توجد منتجات بعد — أضف أول منتج لبدء تتبع المخزون والأرباح
+                </td>
+              </tr>
+            ) : (
+              filteredProducts.map((product) => {
+                const isLow =
+                  product.stockQuantity <= product.lowStockThreshold;
+                const unitProfit = product.price - product.costPrice;
+                const marginPct =
+                  product.price > 0
+                    ? Math.round((unitProfit / product.price) * 100)
+                    : 0;
+                const isProfitPositive = unitProfit >= 0;
+
+                return (
+                  <tr
+                    key={product.id}
+                    className="hover:bg-surface-container/40 transition-colors"
+                  >
+                    <td className="py-3.5">
+                      <div className="flex items-center gap-3">
+                        {product.imageUrl ? (
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            className="w-12 h-12 rounded-md object-cover shrink-0 border border-surface-container bg-surface-variant"
+                          />
+                        ) : (
+                          <span className="w-12 h-12 rounded-md bg-surface-container/80 border border-surface-container text-ink-muted flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[20px]">
+                              inventory_2
+                            </span>
+                          </span>
+                        )}
+                        <div>
+                          <p className="font-title text-body-md text-ink">
+                            {product.name}
+                          </p>
+                          {isLow ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber/15 text-warning-text px-2 py-0.5 font-label text-label-sm mt-0.5">
+                              مخزون منخفض
+                            </span>
+                          ) : (
+                            <span className="font-body text-label-sm text-ink-muted">
+                              {product.subtitle || "—"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 text-body-md text-ink-muted">
+                      {product.category}
+                    </td>
+
+                    {/* Inline-editable Cost Price (سعر الشراء) */}
+                    <td className="py-3.5">
+                      {editingCostId === product.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <input
+                            type="number"
+                            step="0.25"
+                            min="0"
+                            autoFocus
+                            value={inlineCostVal}
+                            onChange={(e) => setInlineCostVal(e.target.value)}
+                            onBlur={() => void commitInlineCost(product.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                void commitInlineCost(product.id);
+                              } else if (e.key === "Escape") {
+                                setEditingCostId(null);
+                              }
+                            }}
+                            className="w-20 rounded-sm bg-surface-container border border-primary px-2 py-1 text-body-sm text-ink tabular-nums focus:outline-none"
+                          />
+                          <span className="text-label-sm text-ink-muted">
+                            د.أ
+                          </span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => startInlineCostEdit(product)}
+                          title="اضغط لتعديل سعر الشراء"
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-surface-container/75 font-body text-body-md text-ink-muted hover:text-ink tabular-nums transition-colors"
+                        >
+                          <span>{product.costPrice.toFixed(2)} د.أ</span>
+                          <span
+                            className="material-symbols-outlined text-[13px] opacity-60"
+                            aria-hidden="true"
+                          >
+                            edit
+                          </span>
+                        </button>
+                      )}
+                    </td>
+
+                    {/* Selling Price */}
+                    <td className="py-3.5 font-title text-body-md text-ink tabular-nums">
+                      {product.price.toFixed(2)} د.أ
+                    </td>
+
+                    {/* Auto-calculated Net Profit / Unit */}
+                    <td className="py-3.5">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`font-title text-body-md tabular-nums ${
+                            isProfitPositive
+                              ? "text-success-text"
+                              : "text-danger-text"
+                          }`}
+                        >
+                          {isProfitPositive ? "+" : ""}
+                          {unitProfit.toFixed(2)} د.أ
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-label text-label-sm tabular-nums ${
+                            isProfitPositive
+                              ? "bg-success/15 text-success-text"
+                              : "bg-danger/15 text-danger-text"
+                          }`}
+                        >
+                          {marginPct}%
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Stock Stepper */}
+                    <td className="py-3.5">
+                      <div className="inline-flex items-center gap-2 rounded-full bg-surface-container/80 border border-surface-container px-2 py-1">
+                        <button
+                          type="button"
+                          onClick={() => void adjustStock(product.id, -1)}
+                          aria-label="إنقاص الكمية"
+                          className="w-6 h-6 rounded-full bg-surface-variant text-ink flex items-center justify-center hover:bg-primary hover:text-on-primary transition-colors"
+                        >
+                          -
+                        </button>
+                        <span className="w-6 text-center font-label text-label-md text-ink tabular-nums">
+                          {product.stockQuantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void adjustStock(product.id, 1)}
+                          aria-label="زيادة الكمية"
+                          className="w-6 h-6 rounded-full bg-surface-variant text-ink flex items-center justify-center hover:bg-primary hover:text-on-primary transition-colors"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </td>
+
+                    {/* Bot Active Toggle */}
+                    <td className="py-3.5">
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={product.botActive}
+                          onChange={() => void toggleProductBot(product.id)}
+                          className="sr-only peer"
+                          aria-label="تفعيل في البوت"
+                        />
+                        <span className="w-9 h-5 rounded-full bg-outline peer-checked:bg-success relative transition-colors after:content-[''] after:absolute after:top-0.5 after:right-0.5 after:w-4 after:h-4 after:rounded-full after:bg-surface-container after:transition-transform peer-checked:after:-translate-x-4" />
+                      </label>
+                    </td>
+
+                    {/* Edit Modal Trigger */}
+                    <td className="py-3.5 text-left">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(product)}
+                        className="inline-flex items-center gap-1 rounded-full bg-surface-container/75 hover:bg-surface-container border border-surface-container px-3 py-1 font-label text-label-sm text-ink transition-colors"
+                      >
+                        <span
+                          className="material-symbols-outlined text-[14px]"
+                          aria-hidden="true"
+                        >
+                          tune
+                        </span>
+                        <span>تعديل</span>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </section>
+
+      {/* Floating Glass Modal: Add / Edit Product with Cost Price & Live Profit Preview */}
+      <AnimatePresence>
+        {modalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setModalOpen(false)}
+            className="fixed inset-0 z-50 bg-primary/30 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={
+                reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 14 }
+              }
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={
+                reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }
+              }
+              transition={SPRING_POPOVER}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-xl liquid-glass-popover p-6 flex flex-col gap-4"
+            >
+              <div className="flex items-center justify-between border-b border-outline/30 pb-3">
+                <div>
+                  <h2 className="font-title text-title-lg text-ink">
+                    {editingProduct ? "تعديل المنتج" : "إضافة منتج جديد"}
+                  </h2>
+                  <p className="font-body text-body-sm text-ink-muted">
+                    أدخل سعر الشراء وسعر البيع لحساب صافي الربح تلقائياً
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  aria-label="إغلاق"
+                  className="w-8 h-8 rounded-full hover:bg-surface-variant/70 flex items-center justify-center text-ink-muted"
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    close
+                  </span>
+                </button>
+              </div>
+
+              <form onSubmit={handleModalSubmit} className="flex flex-col gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      اسم المنتج
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="مثال: عطر مسك أبيض 50مل"
+                      className="w-full rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3.5 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      التصنيف
+                    </label>
+                    <select
+                      value={category}
+                      onChange={(e) =>
+                        setCategory(e.target.value as ProductCategory)
+                      }
+                      className="w-full rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
+                    >
+                      <option value="عطور">عطور</option>
+                      <option value="أزياء">أزياء</option>
+                      <option value="هدايا المنزل">هدايا المنزل</option>
+                      <option value="إكسسوارات">إكسسوارات</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-label text-label-md text-ink mb-1">
+                    وصف مختصر للبوت
+                  </label>
+                  <input
+                    type="text"
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    placeholder="مثال: مقاسات S / M / L • خامة فاخرة"
+                    className="w-full rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3.5 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                {/* Cost Price + Selling Price + Stock */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      سعر الشراء (د.أ)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0"
+                      required
+                      value={costPriceStr}
+                      onChange={(e) => setCostPriceStr(e.target.value)}
+                      className="w-full rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3 py-2.5 text-body-md text-ink tabular-nums focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      سعر البيع (د.أ)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0"
+                      required
+                      value={priceStr}
+                      onChange={(e) => setPriceStr(e.target.value)}
+                      className="w-full rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3 py-2.5 text-body-md text-ink tabular-nums focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      المخزون
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={stockStr}
+                      onChange={(e) => setStockStr(e.target.value)}
+                      className="w-full rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3 py-2.5 text-body-md text-ink tabular-nums focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                {/* Live Calculated Profit Per Unit Banner */}
+                <div
+                  className={`rounded-md p-3.5 border flex items-center justify-between ${
+                    liveModalProfit >= 0
+                      ? "bg-success/10 border-success/25 text-success-text"
+                      : "bg-danger/10 border-danger/25 text-danger-text"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="material-symbols-outlined text-[18px]"
+                      aria-hidden="true"
+                    >
+                      {liveModalProfit >= 0 ? "trending_up" : "warning"}
+                    </span>
+                    <div>
+                      <p className="font-label text-label-md">
+                        صافي الربح المتوقع لكل قطعة
+                      </p>
+                      <p className="font-body text-label-sm opacity-85 tabular-nums">
+                        {liveModalPrice.toFixed(2)} د.أ (بيع) −{" "}
+                        {liveModalCost.toFixed(2)} د.أ (شراء)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-left">
+                    <p className="font-headline text-title-lg font-bold tabular-nums">
+                      {liveModalProfit >= 0 ? "+" : ""}
+                      {liveModalProfit.toFixed(2)} د.أ
+                    </p>
+                    <span className="font-label text-label-sm tabular-nums">
+                      هامش {liveModalMargin.toFixed(1)}%
+                    </span>
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center justify-between rounded-md bg-surface-container/70 border border-outline/40 px-3.5 py-2.5 cursor-pointer">
+                  <span className="font-label text-label-md text-ink">
+                    تفعيل المنتج في ردود بوت إنستغرام تلقائياً
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={botActive}
+                    onChange={(e) => setBotActive(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <span className="w-9 h-5 rounded-full bg-outline peer-checked:bg-success relative transition-colors after:content-[''] after:absolute after:top-0.5 after:right-0.5 after:w-4 after:h-4 after:rounded-full after:bg-surface-container after:transition-transform peer-checked:after:-translate-x-4" />
+                </label>
+
+                <div className="flex items-center gap-2.5 pt-1">
+                  <motion.button
+                    type="submit"
+                    whileTap={reduced ? undefined : { scale: 0.97 }}
+                    className="flex-1 rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal transition-colors"
+                  >
+                    {editingProduct ? "حفظ التعديلات" : "إضافة المنتج"}
+                  </motion.button>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-full bg-surface-container/80 border border-outline/50 px-5 py-3 font-label text-label-md text-ink hover:bg-surface-container transition-colors"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

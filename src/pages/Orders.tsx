@@ -1,0 +1,804 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useStoreData } from "../context/StoreDataContext";
+import { getOrderTotals } from "../utils/analytics";
+import type { OrderStatus, PaymentMethod } from "../types";
+import { AnimatedNumber } from "../components/motion/AnimatedNumber";
+import {
+  SPRING_PILL,
+  SPRING_POPOVER,
+  StaggerCard,
+  StaggerSection,
+} from "../components/motion/SpatialMotion";
+
+type FilterKey = "all" | "confirmed" | "pending" | "cancelled";
+
+export function Orders() {
+  const {
+    orders,
+    products,
+    metrics,
+    error,
+    confirmOrder,
+    cancelOrder,
+    createManualOrder,
+  } = useStoreData();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const reduced = useReducedMotion();
+
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(
+    orders[0]?.id ?? ""
+  );
+  const [toast, setToast] = useState<string | null>(null);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+
+  // Manual order form state
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("+962 79 ");
+  const [customerCity, setCustomerCity] = useState("عمّان");
+  const [customerAddress, setCustomerAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [productId, setProductId] = useState(products[0]?.id ?? "");
+  const [quantity, setQuantity] = useState(1);
+
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setManualModalOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const productMap = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  );
+
+  const counts = useMemo(() => {
+    let confirmed = 0;
+    let pending = 0;
+    let cancelled = 0;
+    for (const o of orders) {
+      if (o.status === "pending") pending += 1;
+      else if (o.status === "cancelled") cancelled += 1;
+      else confirmed += 1;
+    }
+    return { all: orders.length, confirmed, pending, cancelled };
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (filter === "all") return true;
+      if (filter === "confirmed")
+        return (
+          o.status === "confirmed" ||
+          o.status === "shipped" ||
+          o.status === "delivered"
+        );
+      return o.status === filter;
+    });
+  }, [orders, filter]);
+
+  const selectedOrder =
+    orders.find((o) => o.id === selectedOrderId) ??
+    filteredOrders[0] ??
+    orders[0];
+
+  const selectedTotals = useMemo(
+    () => (selectedOrder ? getOrderTotals(selectedOrder, productMap) : null),
+    [selectedOrder, productMap]
+  );
+
+  function showToast(msg: string) {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 3000);
+  }
+
+  async function handleConfirmOrder() {
+    if (!selectedOrder) return;
+    await confirmOrder(selectedOrder.id);
+    showToast(`تم تأكيد الطلب #${selectedOrder.orderNumber} بنجاح`);
+  }
+
+  async function handleCancelOrder() {
+    if (!selectedOrder) return;
+    await cancelOrder(selectedOrder.id);
+    showToast(`تم إلغاء الطلب #${selectedOrder.orderNumber}`);
+  }
+
+  function handleManualSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!customerName.trim() || !productId) return;
+    createManualOrder({
+      customerName,
+      customerPhone,
+      customerCity,
+      customerAddress: customerAddress || "وسط المدينة",
+      paymentMethod,
+      productId,
+      quantity,
+    });
+    setManualModalOpen(false);
+    setCustomerName("");
+    setCustomerAddress("");
+    setQuantity(1);
+    showToast("تم إنشاء الطلب اليدوي وإضافته إلى القائمة");
+  }
+
+  const statusBadge = (status: OrderStatus) => {
+    if (status === "pending") {
+      return {
+        label: "قيد التجهيز",
+        badgeClass: "bg-amber/15 text-warning-text",
+        dotClass: "bg-amber",
+        textClass: "text-warning-text",
+      };
+    }
+    if (status === "cancelled") {
+      return {
+        label: "ملغي",
+        badgeClass: "bg-danger/15 text-danger-text",
+        dotClass: "bg-danger",
+        textClass: "text-danger-text",
+      };
+    }
+    return {
+      label: status === "delivered" ? "تم التسليم" : "مؤكد",
+      badgeClass: "bg-success/15 text-success-text",
+      dotClass: "bg-success",
+      textClass: "text-success-text",
+    };
+  };
+
+  const filterTabs: { id: FilterKey; label: string; count: number }[] = [
+    { id: "all", label: "الكل", count: counts.all },
+    { id: "confirmed", label: "مؤكد", count: counts.confirmed },
+    { id: "pending", label: "قيد التجهيز", count: counts.pending },
+    { id: "cancelled", label: "ملغي", count: counts.cancelled },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4 flex-1">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 px-1">
+        <div>
+          <h1 className="font-display text-display-lg-mobile md:text-display-lg text-ink">
+            الطلبات
+          </h1>
+          <p className="font-body text-body-md text-ink-muted mt-0.5">
+            أنشئ، تأكد، وتابع كل طلبات متجرك عبر إنستغرام بدقة
+          </p>
+        </div>
+
+        <motion.button
+          type="button"
+          whileTap={reduced ? undefined : { scale: 0.97 }}
+          onClick={() => setManualModalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-full bg-primary text-on-primary px-5 py-2.5 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors"
+        >
+          <span
+            className="material-symbols-outlined text-[16px]"
+            aria-hidden="true"
+          >
+            add
+          </span>
+          <span>طلب يدوي</span>
+        </motion.button>
+      </div>
+
+      {/* Feedback Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className="rounded-full liquid-glass-popover px-4 py-2 self-start text-label-md text-success-text font-medium flex items-center gap-2"
+          >
+            <span
+              className="material-symbols-outlined text-[16px]"
+              aria-hidden="true"
+            >
+              check_circle
+            </span>
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {error && (
+        <div className="rounded-lg bg-danger/10 border border-danger/25 px-4 py-3 text-body-sm text-danger-text">
+          تعذّر تحميل الطلبات: {error}
+        </div>
+      )}
+
+      {/* Top Row: 3 Equal Sleek KPI Cards */}
+      <StaggerSection className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+        <StaggerCard className="rounded-lg liquid-glass p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-full bg-amber/15 text-warning-text flex items-center justify-center shrink-0">
+              <span
+                className="material-symbols-outlined text-[15px]"
+                aria-hidden="true"
+              >
+                schedule
+              </span>
+            </span>
+            <span className="font-label text-label-md text-ink-muted">
+              الطلبات المعلقة
+            </span>
+          </div>
+          <p className="font-headline text-headline-lg font-bold text-ink tabular-nums">
+            <AnimatedNumber value={metrics.pendingOrdersCount} suffix=" طلبات" />
+          </p>
+          <span className="font-body text-body-sm text-ink-muted tabular-nums">
+            بقيمة {metrics.pendingOrdersValue.toFixed(2)} د.أ بانتظار التأكيد
+          </span>
+        </StaggerCard>
+
+        <StaggerCard className="rounded-lg liquid-glass p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-full bg-success/15 text-success-text flex items-center justify-center shrink-0">
+              <span
+                className="material-symbols-outlined text-[15px]"
+                aria-hidden="true"
+              >
+                check_circle
+              </span>
+            </span>
+            <span className="font-label text-label-md text-ink-muted">
+              الطلبات المؤكدة
+            </span>
+          </div>
+          <p className="font-headline text-headline-lg font-bold text-ink tabular-nums">
+            <AnimatedNumber
+              value={metrics.confirmedOrdersCount}
+              suffix=" طلب"
+            />
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-success/15 text-success-text px-2 py-0.5 font-label text-label-sm tabular-nums">
+              +18%
+            </span>
+            <span className="font-body text-body-sm text-ink-muted">
+              مقارنة بالأسبوع الماضي
+            </span>
+          </div>
+        </StaggerCard>
+
+        <StaggerCard className="rounded-lg liquid-glass p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-full bg-emerald-start/15 text-success-text flex items-center justify-center shrink-0">
+              <span
+                className="material-symbols-outlined text-[15px]"
+                aria-hidden="true"
+              >
+                payments
+              </span>
+            </span>
+            <span className="font-label text-label-md text-ink-muted">
+              إجمالي اليوم
+            </span>
+          </div>
+          <p className="font-headline text-headline-lg font-bold text-ink tabular-nums">
+            <AnimatedNumber
+              value={metrics.todaySales}
+              decimals={2}
+              suffix=" د.أ"
+            />
+          </p>
+          <span className="font-body text-body-sm text-ink-muted tabular-nums">
+            {metrics.todayOrdersCount} طلبات اليوم • ربح{" "}
+            {metrics.todayProfit.toFixed(2)} د.أ
+          </span>
+        </StaggerCard>
+      </StaggerSection>
+
+      {/* Bottom Split Workspace */}
+      <section className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_1.18fr] gap-4 items-stretch">
+        {/* RTL Right (46%): Orders List with Animated Filter Pills */}
+        <div className="rounded-lg liquid-glass p-4 flex flex-col gap-3 h-full">
+          <div
+            role="tablist"
+            aria-label="تصفية الطلبات"
+            className="flex flex-wrap items-center gap-1.5 pb-1"
+          >
+            {filterTabs.map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(tab.id)}
+                  className="relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-label text-label-sm transition-colors"
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="ordersFilterPill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-full bg-primary shadow-sm"
+                    />
+                  )}
+                  <span
+                    className={`relative z-10 ${
+                      active ? "text-on-primary" : "text-ink"
+                    }`}
+                  >
+                    {tab.label}
+                  </span>
+                  <span
+                    className={`relative z-10 rounded-full px-1.5 tabular-nums ${
+                      active
+                        ? "bg-surface-container/20 text-on-primary"
+                        : "text-ink-muted"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex-1 flex flex-col gap-2 overflow-y-auto max-h-[520px]">
+            {filteredOrders.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center py-12 text-center gap-2">
+                <span className="w-11 h-11 rounded-full bg-surface-container/80 text-ink-muted flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[22px]">
+                    receipt_long
+                  </span>
+                </span>
+                <p className="font-title text-body-md text-ink">
+                  لا توجد طلبات حتى الآن
+                </p>
+                <p className="font-body text-body-sm text-ink-muted">
+                  ستظهر طلبات إنستغرام والطلبات اليدوية هنا فور إنشائها.
+                </p>
+              </div>
+            ) : (
+              filteredOrders.map((order) => {
+                const totals = getOrderTotals(order, productMap);
+                const badge = statusBadge(order.status);
+                const isSelected = order.id === selectedOrder?.id;
+
+                return (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => setSelectedOrderId(order.id)}
+                    className={`w-full text-right rounded-md p-3 flex items-center justify-between gap-3 transition-colors border ${
+                      isSelected
+                        ? "bg-surface-container/75 border-primary/45 shadow-sm"
+                        : "hover:bg-surface-container/45 border-transparent"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-surface-container/90 border border-surface-container text-ink font-title text-body-md flex items-center justify-center shrink-0">
+                        {order.customerName.charAt(0) || "ط"}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-title text-body-md text-ink truncate">
+                          {order.customerName}
+                        </p>
+                        <p className="font-body text-label-sm text-ink-muted tabular-nums truncate">
+                          #{order.orderNumber} • {order.customerAddress}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="font-title text-body-md text-ink tabular-nums">
+                        {totals.total.toFixed(2)} د.أ
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-label text-label-sm ${badge.badgeClass}`}
+                      >
+                        {badge.label}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* RTL Left (54%): Crisp Invoice / Order Preview Sheet */}
+        {selectedOrder && selectedTotals ? (
+          <article className="rounded-lg liquid-glass p-6 flex flex-col justify-between gap-5 h-full">
+            <div className="flex flex-col gap-5">
+              {/* Store & Invoice Header (Instagram-Only Scope) */}
+              <header className="flex items-start justify-between border-b border-outline/35 pb-4">
+                <div className="flex items-center gap-3">
+                  <span className="w-10 h-10 rounded-full bg-coral text-on-primary flex items-center justify-center font-headline text-title-md shadow-sm">
+                    م
+                  </span>
+                  <div>
+                    <h2 className="font-title text-title-md text-ink">
+                      متجري — عمّان
+                    </h2>
+                    <p className="font-body text-label-sm text-ink-muted">
+                      بوت إنستغرام الذكي
+                    </p>
+                  </div>
+                </div>
+                <div className="text-left">
+                  <span className="font-label text-label-sm text-ink-muted block">
+                    فاتورة الطلب
+                  </span>
+                  <span className="font-title text-title-md text-ink tabular-nums">
+                    #{selectedOrder.orderNumber}
+                  </span>
+                </div>
+              </header>
+
+              {/* Customer & Dates Row */}
+              <div className="grid grid-cols-2 gap-4 text-body-sm">
+                <div>
+                  <span className="font-label text-label-sm text-ink-muted block mb-1">
+                    بيانات العميل
+                  </span>
+                  <p className="font-title text-body-md text-ink">
+                    {selectedOrder.customerName}
+                  </p>
+                  <p className="text-ink-muted">
+                    {selectedOrder.customerAddress}
+                  </p>
+                  <p className="text-ink-muted tabular-nums" dir="ltr">
+                    {selectedOrder.customerPhone}
+                  </p>
+                </div>
+                <div className="text-left">
+                  <div className="mb-2">
+                    <span className="font-label text-label-sm text-ink-muted block">
+                      تاريخ الطلب
+                    </span>
+                    <span className="font-title text-body-md text-ink tabular-nums">
+                      {selectedOrder.displayDate}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-label text-label-sm text-ink-muted block">
+                      طريقة الدفع
+                    </span>
+                    <span className="font-title text-body-md text-ink">
+                      {selectedOrder.paymentMethod === "cod"
+                        ? "الدفع عند الاستلام"
+                        : "تحويل CliQ"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Itemized Invoice Table */}
+              <div className="border-t border-outline/35 pt-3">
+                <div className="grid grid-cols-12 text-label-sm text-ink-muted pb-2 border-b border-outline/25">
+                  <span className="col-span-6">المنتج</span>
+                  <span className="col-span-2 text-center">الكمية</span>
+                  <span className="col-span-2 text-left">السعر</span>
+                  <span className="col-span-2 text-left">الإجمالي</span>
+                </div>
+                <div className="divide-y divide-outline/20 text-body-md">
+                  {selectedOrder.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="grid grid-cols-12 py-2.5 items-center"
+                    >
+                      <span className="col-span-6 text-ink">
+                        {item.productName}
+                      </span>
+                      <span className="col-span-2 text-center tabular-nums text-ink-muted">
+                        {item.quantity}
+                      </span>
+                      <span className="col-span-2 text-left tabular-nums text-ink-muted">
+                        {item.unitPrice.toFixed(2)}
+                      </span>
+                      <span className="col-span-2 text-left tabular-nums font-medium text-ink">
+                        {(item.unitPrice * item.quantity).toFixed(2)} د.أ
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Totals + Profit Insight */}
+                <div className="border-t border-outline/35 pt-3 mt-1 flex flex-col gap-1.5 text-body-sm">
+                  <div className="flex items-center justify-between text-ink-muted">
+                    <span>المجموع الفرعي</span>
+                    <span className="tabular-nums">
+                      {selectedTotals.subtotal.toFixed(2)} د.أ
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-ink-muted">
+                    <span>رسوم التوصيل ({selectedOrder.customerCity})</span>
+                    <span className="tabular-nums">
+                      {selectedTotals.deliveryFee.toFixed(2)} د.أ
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-success-text">
+                    <span>صافي ربح الطلب (بعد تكلفة الشراء)</span>
+                    <span className="font-semibold tabular-nums">
+                      +{selectedTotals.netProfit.toFixed(2)} د.أ
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-outline/25 font-title text-title-lg text-ink">
+                    <span>الإجمالي</span>
+                    <span className="tabular-nums">
+                      {selectedTotals.total.toFixed(2)} د.أ
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Status Dot + Action Pills */}
+            <footer className="flex flex-col gap-3 pt-2 border-t border-outline/30">
+              {(() => {
+                const st = statusBadge(selectedOrder.status);
+                return (
+                  <div
+                    className={`flex items-center gap-2 font-label text-label-md ${st.textClass}`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${st.dotClass}`} />
+                    <span>{st.label}</span>
+                  </div>
+                );
+              })()}
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {selectedOrder.status === "pending" && (
+                  <motion.button
+                    type="button"
+                    whileTap={reduced ? undefined : { scale: 0.97 }}
+                    onClick={() => void handleConfirmOrder()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-on-primary px-5 py-2 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors"
+                  >
+                    <span
+                      className="material-symbols-outlined text-[16px]"
+                      aria-hidden="true"
+                    >
+                      check_circle
+                    </span>
+                    <span>تأكيد الطلب</span>
+                  </motion.button>
+                )}
+
+                <motion.button
+                  type="button"
+                  whileTap={reduced ? undefined : { scale: 0.97 }}
+                  onClick={() =>
+                    showToast(
+                      `تم إرسال تذكير تلقائي للعميل ${selectedOrder.customerName} عبر إنستغرام`
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface-container/85 border border-surface-container text-ink px-4 py-2 font-label text-label-md shadow-sm hover:bg-surface-container transition-colors"
+                >
+                  <span
+                    className="material-symbols-outlined text-[16px]"
+                    aria-hidden="true"
+                  >
+                    notifications_active
+                  </span>
+                  <span>تذكير</span>
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  whileTap={reduced ? undefined : { scale: 0.97 }}
+                  onClick={() => window.print()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface-container/85 border border-surface-container text-ink px-4 py-2 font-label text-label-md shadow-sm hover:bg-surface-container transition-colors"
+                >
+                  <span
+                    className="material-symbols-outlined text-[16px]"
+                    aria-hidden="true"
+                  >
+                    print
+                  </span>
+                  <span>طباعة</span>
+                </motion.button>
+
+                {selectedOrder.status === "pending" && (
+                  <motion.button
+                    type="button"
+                    whileTap={reduced ? undefined : { scale: 0.97 }}
+                    onClick={() => void handleCancelOrder()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-danger/10 text-danger-text px-4 py-2 font-label text-label-md hover:bg-danger/20 transition-colors mr-auto"
+                  >
+                    <span>إلغاء</span>
+                  </motion.button>
+                )}
+              </div>
+            </footer>
+          </article>
+        ) : (
+          <article className="rounded-lg liquid-glass p-10 flex flex-col items-center justify-center text-center gap-2 h-full min-h-[320px]">
+            <span className="w-12 h-12 rounded-full bg-surface-container/80 text-ink-muted flex items-center justify-center">
+              <span className="material-symbols-outlined text-[24px]">
+                description
+              </span>
+            </span>
+            <h2 className="font-title text-title-md text-ink">
+              اختر طلباً لعرض التفاصيل
+            </h2>
+            <p className="font-body text-body-sm text-ink-muted">
+              لا توجد فاتورة محددة للعرض حالياً.
+            </p>
+          </article>
+        )}
+      </section>
+
+      {/* Manual Order Modal */}
+      <AnimatePresence>
+        {manualModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setManualModalOpen(false)}
+            className="fixed inset-0 z-50 bg-primary/30 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={
+                reduced ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 12 }
+              }
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={
+                reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }
+              }
+              transition={SPRING_POPOVER}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl liquid-glass-popover p-6 flex flex-col gap-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-title text-title-lg text-ink">
+                  إنشاء طلب يدوي جديد
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setManualModalOpen(false)}
+                  aria-label="إغلاق"
+                  className="w-8 h-8 rounded-full hover:bg-surface-variant/60 flex items-center justify-center text-ink-muted"
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    close
+                  </span>
+                </button>
+              </div>
+
+              <form onSubmit={handleManualSubmit} className="flex flex-col gap-3">
+                <div>
+                  <label className="block font-label text-label-md text-ink mb-1">
+                    اسم العميل
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="مثال: ليان العرموطي"
+                    className="w-full rounded-DEFAULT bg-surface-container/85 border border-outline/60 px-3.5 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      رقم الهاتف
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      dir="ltr"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      className="w-full rounded-DEFAULT bg-surface-container/85 border border-outline/60 px-3.5 py-2.5 text-body-md text-ink tabular-nums focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      المحافظة
+                    </label>
+                    <select
+                      value={customerCity}
+                      onChange={(e) => setCustomerCity(e.target.value)}
+                      className="w-full rounded-DEFAULT bg-surface-container/85 border border-outline/60 px-3 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
+                    >
+                      <option value="عمّان">عمّان</option>
+                      <option value="إربد">إربد</option>
+                      <option value="الزرقاء">الزرقاء</option>
+                      <option value="العقبة">العقبة</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-label text-label-md text-ink mb-1">
+                    العنوان التفصيلي
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customerAddress}
+                    onChange={(e) => setCustomerAddress(e.target.value)}
+                    placeholder="مثال: عبدون، قرب السفارة"
+                    className="w-full rounded-DEFAULT bg-surface-container/85 border border-outline/60 px-3.5 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-2">
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      المنتج
+                    </label>
+                    <select
+                      value={productId}
+                      onChange={(e) => setProductId(e.target.value)}
+                      className="w-full rounded-DEFAULT bg-surface-container/85 border border-outline/60 px-3 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.price.toFixed(2)} د.أ)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-label text-label-md text-ink mb-1">
+                      الكمية
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={quantity}
+                      onChange={(e) => setQuantity(Number(e.target.value))}
+                      className="w-full rounded-DEFAULT bg-surface-container/85 border border-outline/60 px-3 py-2.5 text-body-md text-ink tabular-nums focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-label text-label-md text-ink mb-1">
+                    طريقة الدفع
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod("cod")}
+                      className={`rounded-full py-2 font-label text-label-md border transition-colors ${
+                        paymentMethod === "cod"
+                          ? "bg-primary text-on-primary border-primary"
+                          : "bg-surface-container/80 text-ink border-outline/50"
+                      }`}
+                    >
+                      الدفع عند الاستلام
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod("cliq")}
+                      className={`rounded-full py-2 font-label text-label-md border transition-colors ${
+                        paymentMethod === "cliq"
+                          ? "bg-primary text-on-primary border-primary"
+                          : "bg-surface-container/80 text-ink border-outline/50"
+                      }`}
+                    >
+                      تحويل CliQ
+                    </button>
+                  </div>
+                </div>
+
+                <motion.button
+                  type="submit"
+                  whileTap={reduced ? undefined : { scale: 0.97 }}
+                  className="w-full rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal transition-colors mt-2"
+                >
+                  حفظ الطلب
+                </motion.button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
