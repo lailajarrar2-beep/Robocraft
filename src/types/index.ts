@@ -239,6 +239,7 @@ export interface AdvisorTrendItem {
   topic: string;
   relevance: string;
   traffic?: string;
+  why_trending?: string;
   source_name?: string;
   source_url?: string;
 }

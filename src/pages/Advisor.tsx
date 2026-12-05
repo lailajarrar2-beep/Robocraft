@@ -252,38 +252,51 @@ function StructuredAdvisorBento({
                   : "";
               const sourceLabel =
                 tr.source_name || getHostname(sourceUrl) || "رابط المصدر";
+              const whyTrending = (tr.why_trending ?? "").trim();
 
               return (
                 <div
                   key={`${tr.topic}-${i}`}
-                  className="rounded-sm bg-surface/75 border border-outline/30 p-3 flex flex-col justify-between gap-2.5 h-full"
+                  className="rounded-sm bg-surface/75 border border-outline/30 p-3 flex flex-col justify-between gap-2.5 h-full overflow-hidden min-w-0"
                 >
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-title text-body-sm text-ink whitespace-normal break-words leading-snug">
+                  <div className="flex flex-col gap-2 min-w-0">
+                    <div className="flex flex-col gap-2 min-w-0">
+                      <span className="font-title text-body-sm text-ink w-full whitespace-normal break-words leading-snug">
                         {tr.topic}
                       </span>
                       {tr.traffic && (
-                        <span className="rounded-full bg-coral/15 text-coral px-2.5 py-0.5 font-label text-label-sm tabular-nums shrink-0">
+                        <span className="rounded-xl w-fit max-w-full bg-coral/15 text-coral px-2.5 py-1 font-label text-label-sm tabular-nums whitespace-normal break-words leading-relaxed">
                           {tr.traffic}
                         </span>
                       )}
                     </div>
-                    <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed">
-                      {tr.relevance}
-                    </p>
+                    {tr.relevance && (
+                      <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                        {tr.relevance}
+                      </p>
+                    )}
+                    {whyTrending && (
+                      <div className="rounded-xl bg-coral/8 border border-coral/25 px-2.5 py-2 flex flex-col gap-0.5 min-w-0">
+                        <span className="font-label text-label-sm text-coral">
+                          إثبات التريند:
+                        </span>
+                        <p className="font-body text-label-sm text-ink whitespace-normal break-words leading-relaxed">
+                          {whyTrending}
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   {sourceUrl && (
-                    <div className="pt-2 border-t border-outline/20">
+                    <div className="pt-2 border-t border-outline/20 min-w-0">
                       <a
                         href={sourceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-surface-container/90 hover:bg-primary hover:text-on-primary border border-outline/35 px-2.5 py-1 font-label text-label-sm text-sky transition-colors"
+                        className="inline-flex items-center gap-1.5 rounded-xl max-w-full bg-surface-container/90 hover:bg-primary hover:text-on-primary border border-outline/35 px-2.5 py-1 font-label text-label-sm text-sky whitespace-normal break-words leading-relaxed transition-colors"
                       >
-                        <span>المصدر: {sourceLabel}</span>
-                        <span aria-hidden="true">↗</span>
+                        <span className="break-words">المصدر: {sourceLabel}</span>
+                        <span aria-hidden="true" className="shrink-0">↗</span>
                       </a>
                     </div>
                   )}
