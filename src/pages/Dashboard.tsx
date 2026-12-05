@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
 import { usePwaInstall } from "../hooks/usePwaInstall";
 import { getOrderTotals } from "../utils/analytics";
@@ -9,67 +9,37 @@ import {
   fetchFinancialSnapshot,
   fetchTodayInsight,
   invokeAdvisor,
-  updateDailyInsightCards,
 } from "../services/advisorService";
-import type {
-  DailyActionCard,
-  DailyActionCardStatus,
-  DailyActionCardTone,
-  DailyActionCardType,
-} from "../types";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
   StaggerCard,
   StaggerSection,
 } from "../components/motion/SpatialMotion";
 
-const CARD_TYPE_ICON: Record<DailyActionCardType, string> = {
-  "بضاعة راكدة": "payments",
-  "طلبات ملغاة": "cancel",
-  "مخزون حرج": "inventory_2",
-  "تسعير ناقص": "sell",
-};
+interface DailyExecutiveReportState {
+  financialSummary: string;
+  marketingSummary: string;
+  alertsSummary: string;
+  reportDate: string;
+  isFromSavedInsight: boolean;
+}
 
-const CARD_TONE_STYLES: Record<
-  DailyActionCardTone,
-  {
-    border: string;
-    badgeBg: string;
-    badgeText: string;
-    accentBar: string;
-    heroText: string;
-    ambientGlow: string;
-    dotBg: string;
-  }
-> = {
-  rose: {
-    border: "border-danger/30",
-    badgeBg: "bg-danger/12",
-    badgeText: "text-danger-text",
-    accentBar: "bg-danger",
-    heroText: "text-danger-text",
-    ambientGlow: "bg-danger/10",
-    dotBg: "bg-danger",
-  },
-  amber: {
-    border: "border-amber/35",
-    badgeBg: "bg-amber/15",
-    badgeText: "text-warning-text",
-    accentBar: "bg-amber",
-    heroText: "text-warning-text",
-    ambientGlow: "bg-amber/12",
-    dotBg: "bg-amber",
-  },
-  emerald: {
-    border: "border-success/30",
-    badgeBg: "bg-success/15",
-    badgeText: "text-success-text",
-    accentBar: "bg-emerald-start",
-    heroText: "text-success-text",
-    ambientGlow: "bg-emerald-start/12",
-    dotBg: "bg-emerald-start",
-  },
-};
+function formatArabicReportText(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw
+    .replace(/✨/g, "")
+    .replace(/\bcost_price\b/gi, "سعر الشراء")
+    .replace(/\bstock_quantity\b/gi, "الكمية بالمخزن")
+    .replace(/\bCOD\b/g, "الدفع عند الاستلام")
+    .replace(/\bCPA\b/g, "تكلفة الإعلان")
+    .replace(/\bAOV\b/g, "متوسط الطلب")
+    .replace(/\bROAS\b/g, "عائد الإعلان")
+    .replace(/\bCOGS\b/g, "تكلفة البضاعة")
+    .replace(/\bSKU\b/g, "المنتج")
+    .replace(/اللقطة المالية/g, "أرقام المتجر")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export function Dashboard() {
   const { storeId, orders, products, metrics, weeklySeries, error } =
@@ -79,96 +49,150 @@ export function Dashboard() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(5);
-  const [cards, setCards] = useState<DailyActionCard[]>([]);
-  const [insightDate, setInsightDate] = useState<string>("");
-  const [hasSavedInsightRow, setHasSavedInsightRow] = useState(false);
+  const [report, setReport] = useState<DailyExecutiveReportState | null>(null);
   const [insightNotice, setInsightNotice] = useState<string | null>(null);
-  const [refreshingInsight, setRefreshingInsight] = useState(false);
-  const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
-  const [expandedScriptId, setExpandedScriptId] = useState<string | null>(null);
+  const [refreshingReport, setRefreshingReport] = useState(false);
 
-  const loadInsight = useCallback(
+  const loadExecutiveReport = useCallback(
     async (forceRefresh = false) => {
       if (!storeId) return;
-      setRefreshingInsight(true);
+      setRefreshingReport(true);
       setInsightNotice(null);
       try {
         if (!forceRefresh) {
           const cached = await fetchTodayInsight(storeId);
-          if (cached?.cards && cached.cards.length > 0) {
-            setCards(cached.cards);
-            setInsightDate(cached.insight_date);
-            setHasSavedInsightRow(true);
+          if (
+            cached &&
+            (cached.financial_tip || cached.marketing_tip || cached.alert_tip)
+          ) {
+            const fallbackFromSnapshot = cached.snapshot
+              ? buildSnapshotSummary(cached.snapshot)
+              : null;
+
+            setReport({
+              financialSummary: formatArabicReportText(
+                cached.financial_tip || fallbackFromSnapshot?.financial_tip
+              ),
+              marketingSummary: formatArabicReportText(
+                cached.marketing_tip || fallbackFromSnapshot?.marketing_tip
+              ),
+              alertsSummary: formatArabicReportText(
+                cached.alert_tip ||
+                  fallbackFromSnapshot?.alert_tip ||
+                  "لا توجد تنبيهات مخزون حرجة مسجّلة حالياً."
+              ),
+              reportDate: cached.insight_date,
+              isFromSavedInsight: true,
+            });
             return;
           }
 
           const snapshot = await fetchFinancialSnapshot(storeId);
           const summary = buildSnapshotSummary(snapshot);
-          setCards(summary.cards);
-          setInsightDate(cached?.insight_date ?? "");
-          setHasSavedInsightRow(Boolean(cached?.id));
+          setReport({
+            financialSummary: formatArabicReportText(summary.financial_tip),
+            marketingSummary: formatArabicReportText(summary.marketing_tip),
+            alertsSummary: formatArabicReportText(
+              summary.alert_tip || "لا توجد تنبيهات مخزون حرجة مسجّلة حالياً."
+            ),
+            reportDate: new Date().toISOString().slice(0, 10),
+            isFromSavedInsight: false,
+          });
           return;
         }
 
         const res = await invokeAdvisor({ mode: "daily_advice" });
-        const nextCards = res.cards?.length
-          ? res.cards
-          : res.insight?.cards ?? [];
-        if (nextCards.length > 0) {
-          setCards(nextCards);
-        }
-        if (res.insight?.insight_date) {
-          setInsightDate(res.insight.insight_date);
-          setHasSavedInsightRow(true);
+        if (res.insight) {
+          setReport({
+            financialSummary: formatArabicReportText(res.insight.financial_tip),
+            marketingSummary: formatArabicReportText(res.insight.marketing_tip),
+            alertsSummary: formatArabicReportText(
+              res.insight.alert_tip ||
+                "لا توجد تنبيهات مخزون حرجة مسجّلة حالياً."
+            ),
+            reportDate:
+              res.insight.insight_date || new Date().toISOString().slice(0, 10),
+            isFromSavedInsight: true,
+          });
         }
         if (res.isConfigNotice && res.errorMessage) {
           setInsightNotice(res.errorMessage);
         }
       } catch {
-        setInsightNotice("تعذّر تحديث التحليل حالياً. يرجى المحاولة لاحقاً.");
+        setInsightNotice("تعذّر تحديث التقرير حالياً. يرجى المحاولة لاحقاً.");
       } finally {
-        setRefreshingInsight(false);
+        setRefreshingReport(false);
       }
     },
     [storeId]
   );
 
   useEffect(() => {
-    void loadInsight(false);
-  }, [loadInsight]);
+    void loadExecutiveReport(false);
+  }, [loadExecutiveReport]);
 
-  const handleCardStatusChange = useCallback(
-    async (cardId: string, nextStatus: DailyActionCardStatus) => {
-      const updated = cards.map((c) =>
-        c.id === cardId ? { ...c, status: nextStatus } : c
-      );
-      setCards(updated);
+  const effectiveReport = useMemo<DailyExecutiveReportState>(() => {
+    if (report) return report;
 
-      if (storeId && insightDate && hasSavedInsightRow) {
-        await updateDailyInsightCards(storeId, insightDate, updated);
-      }
-    },
-    [cards, hasSavedInsightRow, insightDate, storeId]
-  );
+    const lowStockProduct = products.find(
+      (p) => p.stockQuantity <= p.lowStockThreshold
+    );
+    return {
+      financialSummary:
+        metrics.totalRevenue > 0
+          ? `إجمالي المبيعات المسجّلة ${metrics.totalRevenue.toFixed(2)} د.أ بصافي ربح ${metrics.netProfit.toFixed(2)} د.أ وهامش ${metrics.profitMarginPct}%.`
+          : "جاري تحميل الملخص المالي المباشر من أرقام متجرك...",
+      marketingSummary:
+        metrics.confirmedOrdersCount > 0
+          ? `لديك ${metrics.confirmedOrdersCount} طلبات مؤكدة عبر رسائل إنستغرام بمتوسط قيمة طلب ${metrics.avgOrderValue.toFixed(2)} د.أ.`
+          : "تابع رسائل إنستغرام المباشرة واضغط «تحديث التقرير» لتوليد توصيات تسويقية مخصصة.",
+      alertsSummary: lowStockProduct
+        ? `تنبيه مخزون: المنتج «${lowStockProduct.name}» تبقّى منه ${lowStockProduct.stockQuantity} قطعة فقط.`
+        : metrics.pendingOrdersCount > 0
+          ? `يوجد ${metrics.pendingOrdersCount} طلبات بانتظار التأكيد حالياً.`
+          : "مؤشرات المخزون والطلبات مستقرة حالياً.",
+      reportDate: new Date().toISOString().slice(0, 10),
+      isFromSavedInsight: false,
+    };
+  }, [metrics, products, report]);
 
-  const handleCopyScript = useCallback(
-    async (cardId: string, script: string) => {
-      try {
-        await navigator.clipboard.writeText(script);
-        setCopiedCardId(cardId);
-        window.setTimeout(() => {
-          setCopiedCardId((prev) => (prev === cardId ? null : prev));
-        }, 2000);
-      } catch {
-        // Fallback ignored cleanly
-      }
-    },
-    []
-  );
-
-  const acceptedCount = useMemo(
-    () => cards.filter((c) => c.status === "accepted").length,
-    [cards]
+  const reportSections = useMemo(
+    () => [
+      {
+        id: "financial",
+        label: "الملخص المالي",
+        badge: "الربحية والتكاليف",
+        icon: "account_balance_wallet",
+        body: effectiveReport.financialSummary,
+        borderClass: "border-success/25",
+        iconBgClass: "bg-success/15 text-success-text",
+        badgeClass: "bg-success/12 text-success-text",
+        accentBarClass: "bg-emerald-start",
+      },
+      {
+        id: "marketing",
+        label: "الملخص التسويقي",
+        badge: "المبيعات والطلبات",
+        icon: "campaign",
+        body: effectiveReport.marketingSummary,
+        borderClass: "border-orb-indigo/25",
+        iconBgClass: "bg-orb-purple/15 text-orb-indigo",
+        badgeClass: "bg-orb-purple/12 text-orb-indigo",
+        accentBarClass: "bg-orb-indigo",
+      },
+      {
+        id: "alerts",
+        label: "أهم التنبيهات",
+        badge: "المخزون والتسعير",
+        icon: "notifications_active",
+        body: effectiveReport.alertsSummary,
+        borderClass: "border-amber/35",
+        iconBgClass: "bg-amber/15 text-warning-text",
+        badgeClass: "bg-amber/15 text-warning-text",
+        accentBarClass: "bg-amber",
+      },
+    ],
+    [effectiveReport]
   );
 
   const productMap = useMemo(
@@ -590,32 +614,38 @@ export function Dashboard() {
         </StaggerCard>
       </StaggerSection>
 
-      {/* ROW 2: 3 Daily Evidence-Based Action Cards (AI Business Advisor Engine) */}
+      {/* ROW 2: Daily Executive Report Summary (Pre-loaded from Supabase daily_insights) */}
       <StaggerSection className="rounded-lg liquid-glass p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/30 pb-3.5">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <span className="w-10 h-10 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_14px_rgba(139,92,246,0.45)] text-on-primary flex items-center justify-center shrink-0">
               <span
                 className="material-symbols-outlined text-[20px]"
                 aria-hidden="true"
               >
-                psychology
+                summarize
               </span>
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-title text-title-lg text-ink">
-                  قرارات اليوم الذكية
+                <h2 className="font-title text-title-lg text-ink whitespace-normal break-words">
+                  الملخص والتقرير اليومي
                 </h2>
-                {cards.length > 0 && (
+                {effectiveReport.reportDate && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-surface-container/85 border border-outline/40 px-2.5 py-0.5 font-label text-label-sm text-ink-muted tabular-nums">
-                    معتمد {acceptedCount}/{cards.length}
+                    <span
+                      className="material-symbols-outlined text-[13px]"
+                      aria-hidden="true"
+                    >
+                      calendar_today
+                    </span>
+                    <span>{effectiveReport.reportDate}</span>
                   </span>
                 )}
               </div>
-              <p className="font-body text-body-sm text-ink-muted">
-                3 قرارات سريعة وواضحة بلغة بسيطة — مشكلة وحدة وإجراء فوري بكل
-                بطاقة
+              <p className="font-body text-body-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                ملخص تنفيذي يومي جاهز لمتجرك يجمع الوضع المالي، الأداء التسويقي،
+                وأهم التنبيهات من بياناتك الحقيقية.
               </p>
             </div>
           </div>
@@ -624,19 +654,21 @@ export function Dashboard() {
             <motion.button
               type="button"
               whileTap={reduced ? undefined : { scale: 0.96 }}
-              disabled={refreshingInsight}
-              onClick={() => void loadInsight(true)}
+              disabled={refreshingReport}
+              onClick={() => void loadExecutiveReport(true)}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary text-on-primary px-4 py-2 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors disabled:opacity-60"
             >
               <span
                 className={`material-symbols-outlined text-[16px] ${
-                  refreshingInsight ? "animate-spin" : ""
+                  refreshingReport ? "animate-spin" : ""
                 }`}
                 aria-hidden="true"
               >
-                {refreshingInsight ? "progress_activity" : "bolt"}
+                {refreshingReport ? "progress_activity" : "refresh"}
               </span>
-              <span>{refreshingInsight ? "جاري التحليل..." : "حلّل الآن"}</span>
+              <span>
+                {refreshingReport ? "جاري التحديث..." : "تحديث التقرير"}
+              </span>
             </motion.button>
 
             <Link
@@ -655,294 +687,57 @@ export function Dashboard() {
         </div>
 
         {insightNotice && (
-          <p className="rounded-md bg-amber/15 border border-amber/30 px-3.5 py-2.5 font-body text-body-sm text-warning-text">
+          <p className="rounded-md bg-amber/15 border border-amber/30 px-3.5 py-2.5 font-body text-body-sm text-warning-text whitespace-normal break-words leading-relaxed">
             {insightNotice}
           </p>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-          <AnimatePresence mode="popLayout">
-            {cards.map((card, idx) => {
-              const toneStyle =
-                CARD_TONE_STYLES[card.tone] ?? CARD_TONE_STYLES.amber;
-              const typeIcon = CARD_TYPE_ICON[card.type] ?? "insights";
-              const isDismissed = card.status === "dismissed";
-              const isAccepted = card.status === "accepted";
-              const isScriptOpen = expandedScriptId === card.id;
-
-              return (
-                <motion.article
-                  key={card.id || idx}
-                  layout
-                  initial={reduced ? undefined : { opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{
-                    opacity: isDismissed ? 0.52 : 1,
-                    y: 0,
-                    scale: 1,
-                  }}
-                  exit={reduced ? undefined : { opacity: 0, scale: 0.96 }}
-                  transition={{
-                    duration: 0.28,
-                    delay: idx * 0.05,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  whileHover={
-                    reduced || isDismissed ? undefined : { y: -2 }
-                  }
-                  className={`relative h-full rounded-lg bg-surface-container/80 backdrop-blur-md border ${toneStyle.border} p-5 flex flex-col justify-between gap-4 shadow-sm overflow-hidden transition-shadow hover:shadow-md`}
+        <div className="flex flex-col gap-3">
+          {reportSections.map((section, idx) => (
+            <motion.section
+              key={section.id}
+              initial={reduced ? undefined : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.25,
+                delay: idx * 0.05,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+              className={`relative rounded-lg bg-surface-container/80 backdrop-blur-md border ${section.borderClass} px-4 py-3.5 shadow-sm overflow-hidden min-w-0`}
+            >
+              <span
+                className={`absolute top-0 bottom-0 right-0 w-1 ${section.accentBarClass}`}
+                aria-hidden="true"
+              />
+              <div className="flex items-start gap-3 pr-2 min-w-0">
+                <span
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${section.iconBgClass}`}
                 >
-                  {/* Top Tone Accent Line */}
                   <span
-                    className={`absolute top-0 inset-x-0 h-1 ${toneStyle.accentBar}`}
+                    className="material-symbols-outlined text-[18px]"
                     aria-hidden="true"
-                  />
-
-                  {/* Subtle Spatial Ambient Glow */}
-                  <span
-                    className={`pointer-events-none absolute -top-10 -left-10 w-28 h-28 rounded-full blur-2xl ${toneStyle.ambientGlow}`}
-                    aria-hidden="true"
-                  />
-
-                  <div className="relative flex flex-col gap-3.5 pt-0.5">
-                    {/* 1. Compact Type & Status Header */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-label text-label-sm ${toneStyle.badgeBg} ${toneStyle.badgeText}`}
-                      >
-                        {card.tone === "rose" && card.status === "pending" ? (
-                          <span className="relative flex h-2 w-2">
-                            <span
-                              className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${toneStyle.dotBg}`}
-                            />
-                            <span
-                              className={`relative inline-flex rounded-full h-2 w-2 ${toneStyle.dotBg}`}
-                            />
-                          </span>
-                        ) : (
-                          <span
-                            className="material-symbols-outlined text-[14px]"
-                            aria-hidden="true"
-                          >
-                            {typeIcon}
-                          </span>
-                        )}
-                        <span>{card.type}</span>
-                      </span>
-
-                      {isAccepted && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-success/15 text-success-text px-2.5 py-0.5 font-label text-label-sm">
-                          <span className="material-symbols-outlined text-[13px]">
-                            check_circle
-                          </span>
-                          معتمد
-                        </span>
-                      )}
-                      {isDismissed && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-surface-variant/80 text-ink-muted px-2.5 py-0.5 font-label text-label-sm">
-                          متجاهل
-                        </span>
-                      )}
-                    </div>
-
-                    {/* 2. 1-Second Hero Metric Block */}
-                    <div className="flex flex-col gap-1 pb-2.5 border-b border-outline/20">
-                      <motion.p
-                        key={`${card.id}-${card.hero_metric}`}
-                        initial={reduced ? undefined : { opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          duration: 0.35,
-                          delay: idx * 0.08,
-                          ease: [0.16, 1, 0.3, 1],
-                        }}
-                        className={`font-display text-[32px] font-bold leading-none tracking-tight tabular-nums ${
-                          isDismissed
-                            ? "text-ink-muted line-through"
-                            : toneStyle.heroText
-                        }`}
-                      >
-                        {card.hero_metric}
-                      </motion.p>
-                      <span className="font-label text-label-md text-ink-muted whitespace-normal break-words leading-relaxed">
-                        {card.hero_label}
-                      </span>
-                    </div>
-
-                    {!isDismissed && (
-                      <>
-                        {/* 3. Title + Explicit Problem & Solution Rows (Zero Jargon, Zero Bars) */}
-                        <div className="flex flex-col gap-2.5">
-                          <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-snug">
-                            {card.title}
-                          </h3>
-
-                          {card.problem && (
-                            <div className="rounded-md bg-surface-variant/45 border border-outline/20 px-3 py-2 flex items-start gap-2">
-                              <span className="font-label text-label-sm text-ink-muted shrink-0 mt-0.5">
-                                المشكلة:
-                              </span>
-                              <p className="font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed tabular-nums">
-                                {card.problem}
-                              </p>
-                            </div>
-                          )}
-
-                          {card.action && (
-                            <div className="rounded-md bg-surface/85 border border-outline/30 px-3 py-2 flex items-start gap-2">
-                              <span
-                                className={`font-label text-label-sm font-semibold shrink-0 mt-0.5 ${toneStyle.heroText}`}
-                              >
-                                الحل:
-                              </span>
-                              <p className="font-body text-body-sm text-ink font-medium whitespace-normal break-words leading-relaxed tabular-nums">
-                                {card.action}
-                              </p>
-                            </div>
-                          )}
-
-                          {/* Optional Customer-Facing Copy-Ready Script */}
-                          {card.cta_script && (
-                            <div className="flex flex-col gap-1.5 pt-0.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedScriptId((prev) =>
-                                      prev === card.id ? null : card.id
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1 font-label text-label-sm text-ink-muted hover:text-ink transition-colors"
-                                >
-                                  <span
-                                    className="material-symbols-outlined text-[14px]"
-                                    aria-hidden="true"
-                                  >
-                                    {isScriptOpen ? "expand_less" : "chat"}
-                                  </span>
-                                  <span>
-                                    {isScriptOpen
-                                      ? "إخفاء نص العرض"
-                                      : "معاينة نص العرض"}
-                                  </span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleCopyScript(
-                                      card.id,
-                                      card.cta_script ?? ""
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-full bg-surface-container border border-outline/30 px-2.5 py-0.5 font-label text-label-sm text-ink hover:bg-primary hover:text-on-primary transition-colors"
-                                >
-                                  <span
-                                    className="material-symbols-outlined text-[13px]"
-                                    aria-hidden="true"
-                                  >
-                                    {copiedCardId === card.id
-                                      ? "check"
-                                      : "content_copy"}
-                                  </span>
-                                  <span>
-                                    {copiedCardId === card.id
-                                      ? "تم النسخ"
-                                      : "نسخ العرض"}
-                                  </span>
-                                </button>
-                              </div>
-
-                              <AnimatePresence initial={false}>
-                                {isScriptOpen && (
-                                  <motion.div
-                                    initial={
-                                      reduced
-                                        ? undefined
-                                        : { opacity: 0, height: 0 }
-                                    }
-                                    animate={{ opacity: 1, height: "auto" }}
-                                    exit={
-                                      reduced
-                                        ? undefined
-                                        : { opacity: 0, height: 0 }
-                                    }
-                                    transition={{ duration: 0.2 }}
-                                    className="overflow-hidden"
-                                  >
-                                    <p className="rounded-sm bg-charcoal/5 border border-outline/30 px-2.5 py-2 font-body text-label-md text-ink whitespace-normal break-words leading-relaxed">
-                                      {card.cta_script}
-                                    </p>
-                                  </motion.div>
-                                )}
-                              </AnimatePresence>
-                            </div>
-                          )}
-                        </div>
-                      </>
-                    )}
+                  >
+                    {section.icon}
+                  </span>
+                </span>
+                <div className="flex-1 flex flex-col gap-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-snug">
+                      {section.label}
+                    </h3>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${section.badgeClass}`}
+                    >
+                      {section.badge}
+                    </span>
                   </div>
-
-                  {/* Accept / Dismiss Footer */}
-                  <div className="relative flex items-center justify-between gap-2 pt-2.5 border-t border-outline/25">
-                    {card.status === "pending" ? (
-                      <>
-                        <motion.button
-                          type="button"
-                          whileTap={reduced ? undefined : { scale: 0.96 }}
-                          onClick={() =>
-                            void handleCardStatusChange(card.id, "accepted")
-                          }
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-success/15 hover:bg-success hover:text-on-primary text-success-text py-1.5 px-3 font-label text-label-md transition-colors"
-                        >
-                          <span
-                            className="material-symbols-outlined text-[15px]"
-                            aria-hidden="true"
-                          >
-                            check
-                          </span>
-                          <span>اعتماد</span>
-                        </motion.button>
-                        <motion.button
-                          type="button"
-                          whileTap={reduced ? undefined : { scale: 0.96 }}
-                          onClick={() =>
-                            void handleCardStatusChange(card.id, "dismissed")
-                          }
-                          className="inline-flex items-center justify-center gap-1 rounded-full bg-surface-variant/75 hover:bg-surface-variant text-ink-muted hover:text-ink py-1.5 px-3.5 font-label text-label-md transition-colors"
-                        >
-                          <span
-                            className="material-symbols-outlined text-[15px]"
-                            aria-hidden="true"
-                          >
-                            close
-                          </span>
-                          <span>تجاهل</span>
-                        </motion.button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleCardStatusChange(card.id, "pending")
-                        }
-                        className="w-full inline-flex items-center justify-center gap-1 rounded-full bg-surface-variant/60 hover:bg-surface-variant text-ink-muted hover:text-ink py-1.5 px-3 font-label text-label-sm transition-colors"
-                      >
-                        <span
-                          className="material-symbols-outlined text-[14px]"
-                          aria-hidden="true"
-                        >
-                          undo
-                        </span>
-                        <span>
-                          {isAccepted ? "إلغاء الاعتماد" : "استعادة البطاقة"}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                </motion.article>
-              );
-            })}
-          </AnimatePresence>
+                  <p className="font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed tabular-nums">
+                    {section.body}
+                  </p>
+                </div>
+              </div>
+            </motion.section>
+          ))}
         </div>
       </StaggerSection>
 
