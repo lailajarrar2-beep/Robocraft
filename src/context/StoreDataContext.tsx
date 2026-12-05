@@ -31,6 +31,8 @@ export interface ProductDraft {
   category: ProductCategory;
   price: number;
   costPrice: number;
+  competitorPrice?: number | null;
+  competitorName?: string | null;
   stockQuantity: number;
   botActive: boolean;
   imageUrl?: string;
@@ -143,7 +145,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         supabase
           .from("products")
           .select(
-            "id, name, description, price, cost_price, stock_quantity, is_active, created_at"
+            "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, created_at"
           )
           .order("created_at", { ascending: false }),
         supabase
@@ -212,6 +214,11 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         category: "عطور" as ProductCategory,
         price: Number(row.price ?? 0),
         costPrice: Number(row.cost_price ?? 0),
+        competitorPrice:
+          row.competitor_price !== null && row.competitor_price !== undefined
+            ? Number(row.competitor_price)
+            : null,
+        competitorName: row.competitor_name ? String(row.competitor_name) : null,
         stockQuantity: Number(row.stock_quantity ?? 0),
         lowStockThreshold: resolvedThreshold,
         botActive: Boolean(row.is_active ?? true),
@@ -378,11 +385,18 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           description: draft.subtitle.trim() || null,
           price: Number(draft.price),
           cost_price: Number(draft.costPrice),
+          competitor_price:
+            draft.competitorPrice !== null &&
+            draft.competitorPrice !== undefined &&
+            Number.isFinite(draft.competitorPrice)
+              ? Number(draft.competitorPrice)
+              : null,
+          competitor_name: draft.competitorName?.trim() || null,
           stock_quantity: Math.max(0, Math.round(draft.stockQuantity)),
           is_active: draft.botActive,
         })
         .select(
-          "id, name, description, price, cost_price, stock_quantity, is_active, created_at"
+          "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, created_at"
         )
         .single();
 
@@ -399,6 +413,14 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           category: draft.category,
           price: Number(data.price ?? 0),
           costPrice: Number(data.cost_price ?? 0),
+          competitorPrice:
+            data.competitor_price !== null &&
+            data.competitor_price !== undefined
+              ? Number(data.competitor_price)
+              : null,
+          competitorName: data.competitor_name
+            ? String(data.competitor_name)
+            : null,
           stockQuantity: Number(data.stock_quantity ?? 0),
           lowStockThreshold,
           botActive: Boolean(data.is_active ?? true),
@@ -418,6 +440,12 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       if (patch.subtitle !== undefined) dbPatch.description = patch.subtitle;
       if (patch.price !== undefined) dbPatch.price = patch.price;
       if (patch.costPrice !== undefined) dbPatch.cost_price = patch.costPrice;
+      if (patch.competitorPrice !== undefined)
+        dbPatch.competitor_price = patch.competitorPrice;
+      if (patch.competitorName !== undefined)
+        dbPatch.competitor_name = patch.competitorName
+          ? patch.competitorName.trim()
+          : null;
       if (patch.stockQuantity !== undefined)
         dbPatch.stock_quantity = patch.stockQuantity;
       if (patch.botActive !== undefined) dbPatch.is_active = patch.botActive;

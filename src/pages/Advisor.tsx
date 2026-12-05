@@ -15,7 +15,13 @@ import {
   fetchTodayInsight,
   invokeAdvisor,
 } from "../services/advisorService";
-import type { AdvisorChatMessage, FinancialSnapshot } from "../types";
+import type {
+  AdvisorChatMessage,
+  AdvisorStructuredReply,
+  DailyActionCard,
+  DailyActionCardTone,
+  FinancialSnapshot,
+} from "../types";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
   StaggerCard,
@@ -23,10 +29,10 @@ import {
 } from "../components/motion/SpatialMotion";
 
 const STARTER_PROMPTS = [
-  "أي منتج بحققلي أعلى صافي ربح؟",
-  "شو أفضل حملة إعلانية أعملها هذا الأسبوع؟",
-  "كيف أرفع هامش ربحي؟",
-  "لخّصلي أداء متجري اليوم",
+  "ابحث عن أسعار المنافسين في الأردن لمنتج شاحن سريع 65W GaN وقيم سعري بصراحة",
+  "شو أكثر المنتجات التقنية مبيعاً وتريند في الأردن حالياً؟",
+  "وين الكاش المجمد بمخزوني وكيف أحوّله لمبيعات سريعة؟",
+  "حلّل رسائل العملاء الأخيرة واستخرج أهم الاعتراضات",
 ];
 
 function nowArabicTime(): string {
@@ -36,15 +42,332 @@ function nowArabicTime(): string {
   });
 }
 
+function getHostname(url?: string): string {
+  if (!url) return "";
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+const KPI_TONE_CLASS = {
+  emerald: "bg-success/10 border-success/25 text-success-text",
+  amber: "bg-amber/12 border-amber/30 text-warning-text",
+  rose: "bg-danger/10 border-danger/25 text-danger-text",
+  neutral: "bg-surface/80 border-outline/30 text-ink",
+};
+
+const COMPACT_TONE_DOT: Record<DailyActionCardTone, string> = {
+  rose: "bg-danger",
+  amber: "bg-amber",
+  emerald: "bg-emerald-start",
+};
+
+function StructuredAdvisorBento({
+  structured,
+  summaryText,
+}: {
+  structured: AdvisorStructuredReply;
+  summaryText?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const kpis = structured.kpis ?? [];
+  const planSteps = structured.plan_steps ?? [];
+  const competitors = structured.competitors ?? [];
+  const trends = structured.trends ?? [];
+  const sources = structured.sources ?? [];
+
+  return (
+    <div className="flex flex-col gap-3 w-full">
+      {/* 1. Executive Headline + Diagnosis Hero Bento Card */}
+      <div className="rounded-md bg-surface-container border border-outline/35 p-4 shadow-sm">
+        {structured.headline && (
+          <div className="flex items-start gap-2.5 mb-2">
+            <span className="w-7 h-7 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky text-on-primary flex items-center justify-center shrink-0 mt-0.5">
+              <span
+                className="material-symbols-outlined text-[15px]"
+                aria-hidden="true"
+              >
+                insights
+              </span>
+            </span>
+            <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-relaxed">
+              {structured.headline}
+            </h3>
+          </div>
+        )}
+        <p className="font-body text-body-md text-ink/90 whitespace-pre-line break-words leading-relaxed tabular-nums">
+          {structured.diagnosis || summaryText}
+        </p>
+      </div>
+
+      {/* 2. KPI Mini-Bento Strip */}
+      {kpis.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-stretch">
+          {kpis.map((kpi, i) => {
+            const tone = kpi.tone ?? "neutral";
+            return (
+              <div
+                key={`${kpi.label}-${i}`}
+                className={`rounded-md border p-3 flex flex-col justify-between gap-1 h-full ${KPI_TONE_CLASS[tone]}`}
+              >
+                <span className="font-label text-label-sm opacity-85 whitespace-normal break-words leading-relaxed">
+                  {kpi.label}
+                </span>
+                <span className="font-title text-body-md font-semibold whitespace-normal break-words tabular-nums">
+                  {kpi.value}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 3. Action Plan Bento Card */}
+      {planSteps.length > 0 && (
+        <div className="rounded-md bg-surface-container/90 border border-outline/30 p-3.5 flex flex-col gap-2">
+          <div className="flex items-center gap-1.5">
+            <span
+              className="material-symbols-outlined text-[16px] text-success-text"
+              aria-hidden="true"
+            >
+              checklist
+            </span>
+            <span className="font-title text-body-md text-ink">
+              خطة التنفيذ العملية
+            </span>
+          </div>
+          <ol className="flex flex-col gap-2">
+            {planSteps.map((step, i) => (
+              <li
+                key={i}
+                className="flex items-start gap-2.5 font-body text-body-sm text-ink leading-relaxed tabular-nums"
+              >
+                <span className="w-5 h-5 rounded-full bg-primary text-on-primary font-label text-label-sm flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  {i + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {/* 4. Competitor Radar Bento Card (Live OpenAI Web Search / Manual) */}
+      {competitors.length > 0 && (
+        <div className="rounded-md bg-surface-container/90 border border-outline/30 p-3.5 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-title text-body-md text-ink">
+              <span
+                className="material-symbols-outlined text-[16px] text-orb-indigo"
+                aria-hidden="true"
+              >
+                travel_explore
+              </span>
+              مقارنة أسعار السوق والمنافسين
+            </span>
+            <span className="rounded-full bg-orb-purple/12 text-orb-indigo px-2 py-0.5 font-label text-label-sm">
+              بحث مباشر
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch">
+            {competitors.map((comp, i) => (
+              <div
+                key={`${comp.name}-${i}`}
+                className="rounded-sm bg-surface/75 border border-outline/30 p-3 flex flex-col justify-between gap-2 h-full"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex flex-col gap-0.5">
+                    <p className="font-title text-body-sm text-ink whitespace-normal break-words leading-snug">
+                      {comp.name}
+                    </p>
+                    {comp.product && (
+                      <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                        {comp.product}
+                      </p>
+                    )}
+                  </div>
+                  <span className="rounded-full bg-primary text-on-primary px-2.5 py-0.5 font-label text-label-sm tabular-nums shrink-0">
+                    {comp.price}
+                  </span>
+                </div>
+                {comp.diff && (
+                  <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                    {comp.diff}
+                  </p>
+                )}
+                {comp.url && (
+                  <a
+                    href={comp.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="self-start inline-flex items-center gap-1 font-label text-label-sm text-sky hover:underline"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">
+                      open_in_new
+                    </span>
+                    <span>{getHostname(comp.url) || "عرض المصدر"}</span>
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. Jordan Trending Products Bento Card */}
+      {trends.length > 0 && (
+        <div className="rounded-md bg-surface-container/90 border border-outline/30 p-3.5 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-title text-body-md text-ink">
+              <span
+                className="material-symbols-outlined text-[16px] text-coral"
+                aria-hidden="true"
+              >
+                trending_up
+              </span>
+              أكثر المنتجات رواجاً في الأردن
+            </span>
+            <span className="rounded-full bg-coral/15 text-coral px-2.5 py-0.5 font-label text-label-sm">
+              منتجات السوق الأردني
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch">
+            {trends.map((tr, i) => (
+              <div
+                key={`${tr.topic}-${i}`}
+                className="rounded-sm bg-surface/75 border border-outline/30 p-3 flex flex-col justify-between gap-1.5 h-full"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-title text-body-sm text-ink whitespace-normal break-words leading-snug">
+                    {tr.topic}
+                  </span>
+                  {tr.traffic && (
+                    <span className="rounded-full bg-coral/15 text-coral px-2.5 py-0.5 font-label text-label-sm tabular-nums shrink-0">
+                      {tr.traffic}
+                    </span>
+                  )}
+                </div>
+                <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                  {tr.relevance}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 6. Media-Framed Copy-Ready Script Card */}
+      {structured.cta_script?.body && (
+        <div className="rounded-md bg-charcoal text-on-primary p-3.5 shadow-sm flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
+            <span className="inline-flex items-center gap-1.5 font-label text-label-md text-emerald-start">
+              <span
+                className="material-symbols-outlined text-[16px]"
+                aria-hidden="true"
+              >
+                campaign
+              </span>
+              {structured.cta_script.title || "نص جاهز للنسخ والنشر"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCopy(structured.cta_script?.body ?? "")}
+              className="inline-flex items-center gap-1 rounded-full bg-white/12 hover:bg-white/20 px-3 py-1 font-label text-label-sm text-on-primary transition-colors"
+            >
+              <span
+                className="material-symbols-outlined text-[14px]"
+                aria-hidden="true"
+              >
+                {copied ? "check" : "content_copy"}
+              </span>
+              <span>{copied ? "تم النسخ" : "نسخ النص"}</span>
+            </button>
+          </div>
+          <p className="font-body text-body-sm text-on-primary/95 leading-relaxed whitespace-pre-line">
+            {structured.cta_script.body}
+          </p>
+        </div>
+      )}
+
+      {/* 7. Sources & Attribution Media Framing Strip */}
+      {sources.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {sources.map((src, i) => {
+            const icon =
+              src.type === "web"
+                ? "public"
+                : src.type === "trends"
+                  ? "rss_feed"
+                  : "database";
+            const badgeLabel =
+              src.type === "web"
+                ? getHostname(src.url) || src.title
+                : src.type === "trends"
+                  ? "Google Trends JO"
+                  : src.title;
+
+            if (src.url) {
+              return (
+                <a
+                  key={`${src.title}-${i}`}
+                  href={src.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={src.title}
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-container/90 hover:bg-surface-container border border-outline/40 px-2.5 py-1 font-label text-label-sm text-ink-muted hover:text-ink transition-colors"
+                >
+                  <span
+                    className="material-symbols-outlined text-[13px] text-sky shrink-0"
+                    aria-hidden="true"
+                  >
+                    {icon}
+                  </span>
+                  <span className="whitespace-normal break-words">{badgeLabel}</span>
+                </a>
+              );
+            }
+
+            return (
+              <span
+                key={`${src.title}-${i}`}
+                className="inline-flex items-center gap-1 rounded-full bg-surface-container/75 border border-outline/30 px-2.5 py-1 font-label text-label-sm text-ink-muted"
+              >
+                <span
+                  className="material-symbols-outlined text-[13px] text-success-text shrink-0"
+                  aria-hidden="true"
+                >
+                  {icon}
+                </span>
+                <span className="whitespace-normal break-words">{badgeLabel}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Advisor() {
   const { storeId, metrics, products } = useStoreData();
   const [searchParams, setSearchParams] = useSearchParams();
   const reduced = useReducedMotion();
 
   const [snapshot, setSnapshot] = useState<FinancialSnapshot | null>(null);
-  const [financialTip, setFinancialTip] = useState("");
-  const [marketingTip, setMarketingTip] = useState("");
-  const [alertTip, setAlertTip] = useState<string | null>(null);
+  const [cards, setCards] = useState<DailyActionCard[]>([]);
   const [adviceNotice, setAdviceNotice] = useState<string | null>(null);
   const [refreshingAdvice, setRefreshingAdvice] = useState(false);
 
@@ -76,31 +399,28 @@ export function Advisor() {
 
         if (!forceGenerate) {
           const cached = await fetchTodayInsight(storeId);
-          if (cached?.financial_tip || cached?.marketing_tip) {
-            setFinancialTip(cached.financial_tip);
-            setMarketingTip(cached.marketing_tip);
-            setAlertTip(cached.alert_tip ?? null);
+          if (cached?.cards && cached.cards.length > 0) {
+            setCards(cached.cards);
             return;
           }
 
           const summary = buildSnapshotSummary(liveSnapshot);
-          setFinancialTip(summary.financial_tip);
-          setMarketingTip(summary.marketing_tip);
-          setAlertTip(summary.alert_tip);
+          setCards(summary.cards);
           return;
         }
 
         const res = await invokeAdvisor({ mode: "daily_advice" });
-        if (res.insight) {
-          setFinancialTip(res.insight.financial_tip);
-          setMarketingTip(res.insight.marketing_tip);
-          setAlertTip(res.insight.alert_tip);
+        const nextCards = res.cards?.length
+          ? res.cards
+          : res.insight?.cards ?? [];
+        if (nextCards.length > 0) {
+          setCards(nextCards);
         }
         if (res.isConfigNotice && res.errorMessage) {
           setAdviceNotice(res.errorMessage);
         }
       } catch {
-        setAdviceNotice("تعذّر توليد نصيحة اليوم حالياً. يرجى المحاولة لاحقاً.");
+        setAdviceNotice("تعذّر توليد بطاقات اليوم حالياً. يرجى المحاولة لاحقاً.");
       } finally {
         setRefreshingAdvice(false);
       }
@@ -151,6 +471,7 @@ export function Advisor() {
             res.reply ||
             res.errorMessage ||
             "تم استلام سؤالك وتحليل أرقام المتجر. جرّب صياغة السؤال بتفاصيل إضافية.",
+          structured: res.structured ?? null,
           timestamp: nowArabicTime(),
           isConfigNotice: res.isConfigNotice,
         };
@@ -165,6 +486,7 @@ export function Advisor() {
               err instanceof Error
                 ? err.message
                 : "تعذّر الوصول إلى خدمة المستشار الذكي حالياً.",
+            structured: null,
             timestamp: nowArabicTime(),
             isConfigNotice: true,
           },
@@ -176,7 +498,7 @@ export function Advisor() {
     [messages, sending]
   );
 
-  // Immediately submit question arriving from the Top Floating AI Command Bar (?q=...)
+  // Immediately submit question arriving from Products «قارن بالسوق» or Command Bar (?q=...)
   useEffect(() => {
     const q = searchParams.get("q");
     if (q && storeId && handledInitialQueryRef.current !== q) {
@@ -204,43 +526,60 @@ export function Advisor() {
             المستشار الذكي
           </h1>
           <p className="font-body text-body-md text-ink-muted mt-0.5">
-            تحليل مالي وتسويقي مباشر مبني 100% على أرقام متجرك الحقيقية
+            تحليل مالي وتسويقي مباشر مدعوم بقاعدة بيانات متجرك، بحث الويب،
+            وتريندات الأردن
           </p>
         </div>
-        <span className="inline-flex items-center gap-2 rounded-full liquid-glass-pill px-3.5 py-1.5 font-label text-label-sm text-ink">
-          <span
-            className="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_8px_rgba(139,92,246,0.75)]"
-            aria-hidden="true"
-          />
-          <span>حسابات مباشرة من قاعدة البيانات</span>
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3 py-1.5 font-label text-label-sm text-ink">
+            <span
+              className="w-2 h-2 rounded-full bg-emerald-start"
+              aria-hidden="true"
+            />
+            <span>بيانات المتجر</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3 py-1.5 font-label text-label-sm text-ink">
+            <span
+              className="w-2 h-2 rounded-full bg-orb-purple"
+              aria-hidden="true"
+            />
+            <span>بحث ويب مباشر</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3 py-1.5 font-label text-label-sm text-ink">
+            <span
+              className="w-2 h-2 rounded-full bg-coral"
+              aria-hidden="true"
+            />
+            <span>تريندات منتجات الأردن</span>
+          </span>
+        </div>
       </div>
 
       {/* Full-Height 2-Column Spatial Glass Split (4 cols | 8 cols) */}
-      <StaggerSection className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch min-h-[560px]">
-        {/* Right Column (4 cols — ملخص اليوم والتوصيات) */}
+      <StaggerSection className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch min-h-[580px]">
+        {/* Right Column (4 cols — ملخص اليوم وبطاقات القرار) */}
         <StaggerCard className="lg:col-span-4 rounded-lg liquid-glass p-5 flex flex-col justify-between gap-4">
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-outline/35 pb-3">
               <h2 className="font-title text-title-md text-ink">
-                ملخص اليوم والتوصيات
+                ملخص اليوم والقرارات
               </h2>
               <motion.button
                 type="button"
                 whileTap={reduced ? undefined : { scale: 0.95 }}
                 disabled={refreshingAdvice}
                 onClick={() => void loadSnapshotAndAdvice(true)}
-                className="inline-flex items-center gap-1 rounded-full bg-surface-container/85 border border-surface-container px-3 py-1 font-label text-label-sm text-ink hover:bg-surface-container transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full bg-primary text-on-primary px-3 py-1 font-label text-label-sm hover:bg-charcoal transition-colors disabled:opacity-50"
               >
                 <span
-                  className={`material-symbols-outlined text-[15px] ${
+                  className={`material-symbols-outlined text-[14px] ${
                     refreshingAdvice ? "animate-spin" : ""
                   }`}
                   aria-hidden="true"
                 >
-                  refresh
+                  {refreshingAdvice ? "progress_activity" : "bolt"}
                 </span>
-                <span>توليد نصيحة اليوم</span>
+                <span>{refreshingAdvice ? "جاري..." : "حلّل الآن"}</span>
               </motion.button>
             </div>
 
@@ -295,67 +634,56 @@ export function Advisor() {
               </div>
             </div>
 
-            {/* Daily Advice Cards */}
-            <div className="flex flex-col gap-3">
+            {/* Compact 3 Daily Action Cards List */}
+            <div className="flex flex-col gap-2.5">
               {adviceNotice && (
                 <div className="rounded-md bg-amber/15 border border-amber/30 p-3 font-body text-label-sm text-warning-text">
                   {adviceNotice}
                 </div>
               )}
-              <div className="rounded-md bg-surface-container/80 border border-surface-container p-3.5 flex flex-col gap-1.5">
-                <span className="self-start inline-flex items-center gap-1 rounded-full bg-success/15 text-success-text px-2.5 py-0.5 font-label text-label-sm">
-                  <span
-                    className="material-symbols-outlined text-[13px]"
-                    aria-hidden="true"
-                  >
-                    account_balance_wallet
-                  </span>
-                  نصيحة مالية
-                </span>
-                <p className="font-body text-body-sm text-ink leading-relaxed">
-                  {financialTip ||
-                    "جاري قراءة اللقطة المالية لمتجرك وتجهيز النصيحة..."}
-                </p>
-              </div>
 
-              <div className="rounded-md bg-surface-container/80 border border-surface-container p-3.5 flex flex-col gap-1.5">
-                <span className="self-start inline-flex items-center gap-1 rounded-full bg-coral/15 text-coral px-2.5 py-0.5 font-label text-label-sm">
-                  <span
-                    className="material-symbols-outlined text-[13px]"
-                    aria-hidden="true"
-                  >
-                    campaign
-                  </span>
-                  نصيحة تسويقية
-                </span>
-                <p className="font-body text-body-sm text-ink leading-relaxed">
-                  {marketingTip ||
-                    "جاري تحليل المنتجات الأعلى مبيعاً والمحافظات..."}
-                </p>
-              </div>
-
-              {alertTip && (
-                <div className="rounded-md bg-amber/15 border border-amber/30 p-3.5 flex flex-col gap-1">
-                  <span className="self-start inline-flex items-center gap-1 rounded-full bg-surface-container/80 text-warning-text px-2.5 py-0.5 font-label text-label-sm">
-                    <span
-                      className="material-symbols-outlined text-[13px]"
-                      aria-hidden="true"
-                    >
-                      notification_important
+              {cards.map((card) => (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() =>
+                    void sendQuestion(
+                      `فصّل لي أكثر في هذه التوصية: "${card.title}" وأعطني خطة تنفيذ عملية بالأرقام.`
+                    )
+                  }
+                  className="text-right rounded-md bg-surface-container/80 hover:bg-surface-container border border-surface-container p-3 flex flex-col gap-1 transition-colors group"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-ink-muted">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          COMPACT_TONE_DOT[card.tone] ?? "bg-amber"
+                        }`}
+                      />
+                      <span>{card.type}</span>
                     </span>
-                    تنبيه مهم
-                  </span>
-                  <p className="font-body text-body-sm text-ink leading-relaxed">
-                    {alertTip}
+                    <span className="font-label text-label-sm text-orb-indigo opacity-0 group-hover:opacity-100 transition-opacity">
+                      ناقشها ←
+                    </span>
+                  </div>
+                  <p className="font-title text-body-sm text-ink whitespace-normal break-words leading-snug">
+                    {card.title}
                   </p>
-                </div>
-              )}
+                  {(card.hero_metric || card.bar_label || card.evidence) && (
+                    <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed tabular-nums">
+                      {card.hero_metric && card.bar_label
+                        ? `${card.hero_metric} — ${card.bar_label}`
+                        : card.evidence || card.bar_label}
+                    </p>
+                  )}
+                </button>
+              ))}
             </div>
           </div>
         </StaggerCard>
 
-        {/* Left Column (8 cols — محادثة المستشار الذكي) */}
-        <StaggerCard className="lg:col-span-8 rounded-lg liquid-glass p-5 flex flex-col justify-between gap-4 min-h-[540px]">
+        {/* Left Column (8 cols — محادثة المستشار الذكي + Bento Cards) */}
+        <StaggerCard className="lg:col-span-8 rounded-lg liquid-glass p-5 flex flex-col justify-between gap-4 min-h-[560px]">
           {/* Chat Header */}
           <div className="flex items-center justify-between border-b border-outline/35 pb-3">
             <div className="flex items-center gap-2.5">
@@ -372,7 +700,8 @@ export function Advisor() {
                   محادثة المستشار الذكي
                 </h2>
                 <p className="font-body text-label-sm text-ink-muted">
-                  اسأل عن التسعير، هوامش الربح، أو خطط التسويق لمتجرك
+                  اسأل عن التسعير، المنافسين في الأردن، تريندات السوق، أو خطط
+                  النمو
                 </p>
               </div>
             </div>
@@ -389,7 +718,7 @@ export function Advisor() {
           </div>
 
           {/* Messages / Empty Starter Chips */}
-          <div className="flex-1 overflow-y-auto max-h-[430px] flex flex-col gap-3 py-2">
+          <div className="flex-1 overflow-y-auto max-h-[520px] flex flex-col gap-3.5 py-2 pr-0.5">
             {messages.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 py-8 px-4">
                 <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_24px_rgba(139,92,246,0.45)] flex items-center justify-center text-on-primary">
@@ -405,12 +734,13 @@ export function Advisor() {
                     كيف أساعدك في تنمية أرباح متجرك اليوم؟
                   </h3>
                   <p className="font-body text-body-sm text-ink-muted mt-1">
-                    اختر أحد الأسئلة السريعة أو اكتب سؤالك مباشرة — يتم إرفاق
-                    اللقطة المالية الدقيقة من قاعدة البيانات تلقائياً.
+                    اختر سؤالاً سريعاً أو اسأل عن أسعار المنافسين في الأردن أو
+                    أحدث التريندات — الإجابات تصل ببطاقات Bento واضحة وجاهزة
+                    للتنفيذ.
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-2 max-w-xl">
+                <div className="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
                   {STARTER_PROMPTS.map((prompt) => (
                     <motion.button
                       key={prompt}
@@ -429,6 +759,9 @@ export function Advisor() {
                 <AnimatePresence initial={false}>
                   {messages.map((msg) => {
                     const isUser = msg.role === "user";
+                    const hasStructured =
+                      !isUser && Boolean(msg.structured) && !msg.isConfigNotice;
+
                     return (
                       <motion.div
                         key={msg.id}
@@ -437,19 +770,31 @@ export function Advisor() {
                         }
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         transition={{ duration: 0.22 }}
-                        className={`max-w-[85%] rounded-lg p-3.5 shadow-sm whitespace-pre-line ${
+                        className={
                           isUser
-                            ? "self-end rounded-tl-sm bg-primary text-on-primary"
-                            : msg.isConfigNotice
-                              ? "self-start rounded-tr-sm bg-surface-container/90 border border-amber/35 text-ink"
-                              : "self-start rounded-tr-sm bg-surface-container border border-surface-container text-ink"
-                        }`}
+                            ? "max-w-[82%] self-end rounded-lg rounded-tl-sm bg-primary text-on-primary p-3.5 shadow-sm"
+                            : hasStructured
+                              ? "w-full max-w-[96%] self-start rounded-lg rounded-tr-sm bg-surface/65 border border-outline/30 p-3.5 shadow-sm flex flex-col gap-2.5"
+                              : `max-w-[88%] self-start rounded-lg rounded-tr-sm p-3.5 shadow-sm whitespace-pre-line ${
+                                  msg.isConfigNotice
+                                    ? "bg-surface-container/90 border border-amber/35 text-ink"
+                                    : "bg-surface-container border border-surface-container text-ink"
+                                }`
+                        }
                       >
-                        <p className="font-body text-body-md leading-relaxed">
-                          {msg.content}
-                        </p>
+                        {hasStructured && msg.structured ? (
+                          <StructuredAdvisorBento
+                            structured={msg.structured}
+                            summaryText={msg.content}
+                          />
+                        ) : (
+                          <p className="font-body text-body-md leading-relaxed whitespace-pre-line tabular-nums">
+                            {msg.content}
+                          </p>
+                        )}
+
                         <span
-                          className={`block mt-1.5 font-label text-label-sm tabular-nums ${
+                          className={`block mt-1 font-label text-label-sm tabular-nums ${
                             isUser ? "text-on-primary/70" : "text-ink-muted"
                           }`}
                         >
@@ -464,11 +809,16 @@ export function Advisor() {
                   <motion.div
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="self-start rounded-lg rounded-tr-sm bg-surface-container border border-surface-container px-4 py-3 flex items-center gap-1.5"
+                    className="self-start rounded-lg rounded-tr-sm bg-surface-container border border-surface-container px-4 py-3 flex items-center gap-2.5"
                   >
-                    <span className="w-2 h-2 rounded-full bg-orb-purple animate-bounce" />
-                    <span className="w-2 h-2 rounded-full bg-orb-indigo animate-bounce [animation-delay:120ms]" />
-                    <span className="w-2 h-2 rounded-full bg-sky animate-bounce [animation-delay:240ms]" />
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-orb-purple animate-bounce" />
+                      <span className="w-2 h-2 rounded-full bg-orb-indigo animate-bounce [animation-delay:120ms]" />
+                      <span className="w-2 h-2 rounded-full bg-sky animate-bounce [animation-delay:240ms]" />
+                    </div>
+                    <span className="font-label text-label-sm text-ink-muted">
+                      جاري التحليل من بيانات المتجر والمصادر...
+                    </span>
                   </motion.div>
                 )}
 
@@ -486,7 +836,7 @@ export function Advisor() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="اكتب سؤالك المالي أو التسويقي هنا..."
+              placeholder="اسأل عن تسعير منتج، أسعار المنافسين في الأردن، أو تريندات اليوم..."
               aria-label="سؤال للمستشار الذكي"
               className="flex-1 bg-transparent border-0 p-0 text-body-md text-ink placeholder:text-ink-muted focus:outline-none focus:ring-0"
             />

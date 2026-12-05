@@ -7,6 +7,8 @@ export interface Product {
   category: ProductCategory;
   price: number;
   costPrice: number;
+  competitorPrice?: number | null;
+  competitorName?: string | null;
   stockQuantity: number;
   lowStockThreshold: number;
   botActive: boolean;
@@ -182,6 +184,32 @@ export interface FinancialSnapshot {
   sales_by_city: CitySalesSnapshot[];
 }
 
+export type DailyActionCardType =
+  | "كاش مجمد"
+  | "مخزون حرج"
+  | "نزيف إلغاءات"
+  | "فخ هامش"
+  | "فرصة ربح";
+export type DailyActionCardTone = "rose" | "amber" | "emerald";
+export type DailyActionCardStatus = "pending" | "accepted" | "dismissed";
+
+export interface DailyActionCard {
+  id: string;
+  type: DailyActionCardType;
+  tone: DailyActionCardTone;
+  hero_metric: string;
+  hero_label: string;
+  bar_percent: number;
+  bar_label: string;
+  title: string;
+  action: string;
+  cta_script?: string;
+  status: DailyActionCardStatus;
+  /** Optional backward-compatible summary line used by read-only sidebar views */
+  evidence?: string;
+  reason?: string;
+}
+
 export interface DailyInsight {
   id?: string;
   store_id: string;
@@ -189,14 +217,56 @@ export interface DailyInsight {
   financial_tip: string;
   marketing_tip: string;
   alert_tip?: string | null;
+  cards?: DailyActionCard[];
   snapshot?: FinancialSnapshot | null;
   created_at?: string;
+}
+
+export interface AdvisorKpiItem {
+  label: string;
+  value: string;
+  tone?: "emerald" | "amber" | "rose" | "neutral";
+}
+
+export interface AdvisorCompetitorItem {
+  name: string;
+  product?: string;
+  price: string;
+  diff?: string;
+  url?: string;
+}
+
+export interface AdvisorTrendItem {
+  topic: string;
+  relevance: string;
+  traffic?: string;
+}
+
+export interface AdvisorSourceItem {
+  title: string;
+  url?: string;
+  type: "web" | "trends" | "internal";
+}
+
+export interface AdvisorStructuredReply {
+  headline?: string;
+  diagnosis?: string;
+  kpis?: AdvisorKpiItem[];
+  plan_steps?: string[];
+  cta_script?: {
+    title: string;
+    body: string;
+  } | null;
+  competitors?: AdvisorCompetitorItem[];
+  trends?: AdvisorTrendItem[];
+  sources?: AdvisorSourceItem[];
 }
 
 export interface AdvisorChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  structured?: AdvisorStructuredReply | null;
   timestamp: string;
   isConfigNotice?: boolean;
 }
