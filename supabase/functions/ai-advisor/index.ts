@@ -2,12 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 type AdvisorMode = "chat" | "daily_advice";
-type CardType =
-  | "كاش مجمد"
-  | "مخزون حرج"
-  | "نزيف إلغاءات"
-  | "فخ هامش"
-  | "فرصة ربح";
+type CardType = "بضاعة راكدة" | "طلبات ملغاة" | "مخزون حرج" | "تسعير ناقص";
 type CardTone = "rose" | "amber" | "emerald";
 type CardStatus = "pending" | "accepted" | "dismissed";
 
@@ -17,9 +12,8 @@ interface DailyActionCard {
   tone: CardTone;
   hero_metric: string;
   hero_label: string;
-  bar_percent: number;
-  bar_label: string;
   title: string;
+  problem: string;
   action: string;
   cta_script?: string;
   status: CardStatus;
@@ -63,18 +57,21 @@ const CORS_HEADERS: Record<string, string> = {
 };
 
 const VALID_CARD_TYPES = new Set<CardType>([
-  "كاش مجمد",
+  "بضاعة راكدة",
+  "طلبات ملغاة",
   "مخزون حرج",
-  "نزيف إلغاءات",
-  "فخ هامش",
-  "فرصة ربح",
+  "تسعير ناقص",
 ]);
 const LEGACY_TYPE_MAP: Record<string, CardType> = {
-  كاش: "كاش مجمد",
+  "كاش مجمد": "بضاعة راكدة",
+  كاش: "بضاعة راكدة",
+  "فرصة ربح": "بضاعة راكدة",
+  عرض: "بضاعة راكدة",
+  "نزيف إلغاءات": "طلبات ملغاة",
+  جودة: "طلبات ملغاة",
   مخزون: "مخزون حرج",
-  جودة: "نزيف إلغاءات",
-  سعر: "فخ هامش",
-  عرض: "فرصة ربح",
+  "فخ هامش": "تسعير ناقص",
+  سعر: "تسعير ناقص",
 };
 const VALID_CARD_TONES = new Set<CardTone>(["rose", "amber", "emerald"]);
 const VALID_CARD_STATUSES = new Set<CardStatus>([
@@ -83,10 +80,30 @@ const VALID_CARD_STATUSES = new Set<CardStatus>([
   "dismissed",
 ]);
 
-function clampPercent(val: unknown, fallback: number): number {
-  const num = Number(val);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.max(8, Math.min(100, Math.round(num)));
+function scrubJargon(str: unknown): string {
+  if (!str) return "";
+  return String(str)
+    .replace(/✨/g, "")
+    .replace(/\bcost_price\b/gi, "سعر الشراء")
+    .replace(/\bstock_quantity\b/gi, "الكمية بالمخزن")
+    .replace(/\bCOD\b/gi, "الدفع عند الاستلام")
+    .replace(/\bCPA\b/gi, "تكلفة الإعلان")
+    .replace(/\bAOV\b/gi, "متوسط الطلب")
+    .replace(/\bROAS\b/gi, "عائد الإعلان")
+    .replace(/\bCOGS\b/gi, "تكلفة البضاعة")
+    .replace(/\bSKU\b/gi, "المنتج")
+    .replace(/اللقطة المالية/g, "أرقام المتجر")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sanitizeCtaScript(str: unknown): string | undefined {
+  const cleaned = scrubJargon(str);
+  if (!cleaned) return undefined;
+  if (/(كلفتها|كلفتهما|تكلفتها|تكلفة الشراء|سعر الشراء|ربحًا|ربحاً|صافي ربح|هامش)/i.test(cleaned)) {
+    return undefined;
+  }
+  return cleaned;
 }
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
@@ -170,9 +187,8 @@ function extractJsonObject(raw: unknown): Record<string, unknown> | null {
 function sanitizeCards(raw: unknown): DailyActionCard[] {
   if (!Array.isArray(raw)) return [];
 
-  const fallbackTypes: CardType[] = ["كاش مجمد", "مخزون حرج", "فرصة ربح"];
+  const fallbackTypes: CardType[] = ["بضاعة راكدة", "طلبات ملغاة", "مخزون حرج"];
   const fallbackTones: CardTone[] = ["rose", "amber", "emerald"];
-  const fallbackPercents = [80, 65, 70];
 
   const out: DailyActionCard[] = [];
   for (let i = 0; i < Math.min(raw.length, 3); i++) {
@@ -180,26 +196,24 @@ function sanitizeCards(raw: unknown): DailyActionCard[] {
     if (!item || typeof item !== "object") continue;
     const obj = item as Record<string, unknown>;
 
-    const rawTypeStr = String(obj.type ?? "").trim();
+    const rawTypeStr = scrubJargon(obj.type);
     const mappedType = (LEGACY_TYPE_MAP[rawTypeStr] ?? rawTypeStr) as CardType;
     const rawTone = String(obj.tone ?? "").trim() as CardTone;
     const rawStatus = String(obj.status ?? "pending").trim() as CardStatus;
 
     const type = VALID_CARD_TYPES.has(mappedType)
       ? mappedType
-      : fallbackTypes[i] ?? "كاش مجمد";
-    const heroMetric = String(obj.hero_metric ?? "").trim() || "—";
-    const heroLabel = String(obj.hero_label ?? "").trim() || type;
-    const barPercent = clampPercent(obj.bar_percent, fallbackPercents[i] ?? 70);
-    const barLabel = String(obj.bar_label ?? obj.evidence ?? "").trim();
-    const title = String(obj.title ?? "").trim();
-    const action = String(obj.action ?? obj.reason ?? "").trim();
-    const ctaScript =
-      typeof obj.cta_script === "string" && obj.cta_script.trim().length > 0
-        ? obj.cta_script.trim()
-        : undefined;
+      : fallbackTypes[i] ?? "بضاعة راكدة";
+    const heroMetric = scrubJargon(obj.hero_metric) || "—";
+    const heroLabel = scrubJargon(obj.hero_label) || type;
+    const title = scrubJargon(obj.title);
+    const problem = scrubJargon(
+      obj.problem ?? obj.bar_label ?? obj.reason ?? obj.evidence
+    );
+    const action = scrubJargon(obj.action);
+    const ctaScript = sanitizeCtaScript(obj.cta_script);
 
-    if (!title && !action && heroMetric === "—") continue;
+    if (!title && !action && !problem && heroMetric === "—") continue;
 
     out.push({
       id: String(obj.id ?? `card_${i + 1}`).trim() || `card_${i + 1}`,
@@ -207,9 +221,8 @@ function sanitizeCards(raw: unknown): DailyActionCard[] {
       tone: VALID_CARD_TONES.has(rawTone) ? rawTone : fallbackTones[i] ?? "amber",
       hero_metric: heroMetric,
       hero_label: heroLabel,
-      bar_percent: barPercent,
-      bar_label: barLabel,
-      title: title || "قرار تنفيذي لمتجرك",
+      title: title || "قرار سريع لمتجرك",
+      problem,
       action,
       ...(ctaScript ? { cta_script: ctaScript } : {}),
       status: VALID_CARD_STATUSES.has(rawStatus) ? rawStatus : "pending",
@@ -368,38 +381,35 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const onboardingCards: DailyActionCard[] = [
         {
           id: "card_1",
-          type: "فخ هامش",
+          type: "تسعير ناقص",
           tone: "amber",
           hero_metric: "0 منتج",
-          hero_label: "بدون تكلفة شراء مسجلة",
-          bar_percent: 25,
-          bar_label: "أدخل سعر الشراء لقياس الربح الحقيقي",
-          title: "أضف تكلفة أول منتجاتك",
-          action: "سجّل سعر الشراء والبيع في صفحة المنتجات لكشف الهوامش الخفية.",
+          hero_label: "بدون سعر شراء مسجّل",
+          title: "أضف أسعار الشراء لمنتجاتك",
+          problem: "المتجر ما فيه منتجات مسجلة بسعر شراء لحساب الربح الصافي.",
+          action: "افتح صفحة المنتجات وأضف سعر الشراء والبيع لكل منتج.",
           status: "pending",
         },
         {
           id: "card_2",
-          type: "فرصة ربح",
+          type: "بضاعة راكدة",
           tone: "emerald",
           hero_metric: "24/7",
-          hero_label: "بوت إنستغرام جاهز للتفعيل",
-          bar_percent: 40,
-          bar_label: "لا توجد منتجات مفعلة بالبوت بعد",
+          hero_label: "بوت إنستغرام جاهز للعمل",
           title: "فعّل الرد التلقائي على الكتالوج",
-          action: "فعّل خيار البوت لكل منتج لتحويل استفسارات DM لطلبات فورية.",
+          problem: "ما في منتجات مفعّلة بالبوت للرد الفوري على الزبائن.",
+          action: "فعّل خيار البوت لكل منتج عشان تتحول الرسائل لطلبات مباشرة.",
           status: "pending",
         },
         {
           id: "card_3",
-          type: "كاش مجمد",
+          type: "مخزون حرج",
           tone: "rose",
           hero_metric: "0 د.أ",
-          hero_label: "رأس مال مراقب حتى الآن",
-          bar_percent: 15,
-          bar_label: "بانتظار تسجيل أول طلبات المتجر",
-          title: "اضبط سقف التوصيل قبل الإعلان",
-          action: "احسب 2–3 د.أ توصيل ضمن الهامش قبل إطلاق أي حملة ممولة.",
+          hero_label: "بانتظار أول مبيعة",
+          title: "احسب التوصيل قبل الإعلان",
+          problem: "رسوم التوصيل (2–3 د.أ) بتأكل الربح إذا التسعير مش مضبوط.",
+          action: "أضف أول طلباتك واضغط «حلّل الآن» لقرارات يومية دقيقة.",
           status: "pending",
         },
       ];
@@ -524,7 +534,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       parsed.alert_tip.trim().length > 0
         ? parsed.alert_tip.trim()
         : cards[2]
-          ? `${cards[2].hero_metric} — ${cards[2].bar_label || cards[2].title}`
+          ? `${cards[2].hero_metric} — ${cards[2].problem || cards[2].title}`
           : null;
 
     if (cards.length === 0 && !financialTip && !marketingTip) {

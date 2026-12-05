@@ -185,11 +185,10 @@ export interface FinancialSnapshot {
 }
 
 export type DailyActionCardType =
-  | "كاش مجمد"
+  | "بضاعة راكدة"
+  | "طلبات ملغاة"
   | "مخزون حرج"
-  | "نزيف إلغاءات"
-  | "فخ هامش"
-  | "فرصة ربح";
+  | "تسعير ناقص";
 export type DailyActionCardTone = "rose" | "amber" | "emerald";
 export type DailyActionCardStatus = "pending" | "accepted" | "dismissed";
 
@@ -199,13 +198,13 @@ export interface DailyActionCard {
   tone: DailyActionCardTone;
   hero_metric: string;
   hero_label: string;
-  bar_percent: number;
-  bar_label: string;
   title: string;
+  problem: string;
   action: string;
   cta_script?: string;
   status: DailyActionCardStatus;
   /** Optional backward-compatible summary line used by read-only sidebar views */
+  bar_label?: string;
   evidence?: string;
   reason?: string;
 }
@@ -240,6 +239,8 @@ export interface AdvisorTrendItem {
   topic: string;
   relevance: string;
   traffic?: string;
+  source_name?: string;
+  source_url?: string;
 }
 
 export interface AdvisorSourceItem {

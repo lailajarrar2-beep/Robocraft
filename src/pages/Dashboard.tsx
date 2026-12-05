@@ -24,11 +24,10 @@ import {
 } from "../components/motion/SpatialMotion";
 
 const CARD_TYPE_ICON: Record<DailyActionCardType, string> = {
-  "كاش مجمد": "payments",
+  "بضاعة راكدة": "payments",
+  "طلبات ملغاة": "cancel",
   "مخزون حرج": "inventory_2",
-  "نزيف إلغاءات": "trending_down",
-  "فخ هامش": "percent",
-  "فرصة ربح": "rocket_launch",
+  "تسعير ناقص": "sell",
 };
 
 const CARD_TONE_STYLES: Record<
@@ -39,7 +38,6 @@ const CARD_TONE_STYLES: Record<
     badgeText: string;
     accentBar: string;
     heroText: string;
-    barFill: string;
     ambientGlow: string;
     dotBg: string;
   }
@@ -50,7 +48,6 @@ const CARD_TONE_STYLES: Record<
     badgeText: "text-danger-text",
     accentBar: "bg-danger",
     heroText: "text-danger-text",
-    barFill: "bg-gradient-to-l from-danger via-danger/90 to-danger/55",
     ambientGlow: "bg-danger/10",
     dotBg: "bg-danger",
   },
@@ -60,7 +57,6 @@ const CARD_TONE_STYLES: Record<
     badgeText: "text-warning-text",
     accentBar: "bg-amber",
     heroText: "text-warning-text",
-    barFill: "bg-gradient-to-l from-amber via-amber/90 to-amber/55",
     ambientGlow: "bg-amber/12",
     dotBg: "bg-amber",
   },
@@ -70,8 +66,6 @@ const CARD_TONE_STYLES: Record<
     badgeText: "text-success-text",
     accentBar: "bg-emerald-start",
     heroText: "text-success-text",
-    barFill:
-      "bg-gradient-to-l from-emerald-start via-emerald-end to-emerald-start/60",
     ambientGlow: "bg-emerald-start/12",
     dotBg: "bg-emerald-start",
   },
@@ -620,8 +614,8 @@ export function Dashboard() {
                 )}
               </div>
               <p className="font-body text-body-sm text-ink-muted">
-                3 قرارات تنفيذية فورية بأهم رقم واحد وإجراء غير بديهي من أرقام
-                متجرك الحقيقية
+                3 قرارات سريعة وواضحة بلغة بسيطة — مشكلة وحدة وإجراء فوري بكل
+                بطاقة
               </p>
             </div>
           </div>
@@ -674,7 +668,6 @@ export function Dashboard() {
               const typeIcon = CARD_TYPE_ICON[card.type] ?? "insights";
               const isDismissed = card.status === "dismissed";
               const isAccepted = card.status === "accepted";
-              const barPct = Math.max(8, Math.min(100, Math.round(card.bar_percent || 0)));
               const isScriptOpen = expandedScriptId === card.id;
 
               return (
@@ -752,7 +745,7 @@ export function Dashboard() {
                     </div>
 
                     {/* 2. 1-Second Hero Metric Block */}
-                    <div className="flex flex-col gap-0.5">
+                    <div className="flex flex-col gap-1 pb-2.5 border-b border-outline/20">
                       <motion.p
                         key={`${card.id}-${card.hero_metric}`}
                         initial={reduced ? undefined : { opacity: 0, y: 6 }}
@@ -762,8 +755,10 @@ export function Dashboard() {
                           delay: idx * 0.08,
                           ease: [0.16, 1, 0.3, 1],
                         }}
-                        className={`font-display text-[30px] sm:text-[32px] font-bold leading-none tracking-tight tabular-nums ${
-                          isDismissed ? "text-ink-muted line-through" : toneStyle.heroText
+                        className={`font-display text-[32px] font-bold leading-none tracking-tight tabular-nums ${
+                          isDismissed
+                            ? "text-ink-muted line-through"
+                            : toneStyle.heroText
                         }`}
                       >
                         {card.hero_metric}
@@ -775,58 +770,39 @@ export function Dashboard() {
 
                     {!isDismissed && (
                       <>
-                        {/* 3. 2-Second Animated Motion-Graphic Visual Bar */}
-                        <div className="flex flex-col gap-1.5">
-                          <div className="flex items-start justify-between gap-2 text-label-sm">
-                            <span className="font-body text-ink-muted whitespace-normal break-words leading-relaxed">
-                              {card.bar_label}
-                            </span>
-                            <span
-                              className={`font-label font-semibold tabular-nums shrink-0 ${toneStyle.heroText}`}
-                            >
-                              {barPct}%
-                            </span>
-                          </div>
-                          <div className="h-2.5 w-full rounded-full bg-surface-variant/75 border border-outline/20 overflow-hidden p-[1px]">
-                            <motion.div
-                              key={`${card.id}-bar-${barPct}`}
-                              initial={
-                                reduced ? { width: `${barPct}%` } : { width: 0 }
-                              }
-                              animate={{ width: `${barPct}%` }}
-                              transition={{
-                                duration: 0.85,
-                                delay: idx * 0.1 + 0.08,
-                                ease: [0.16, 1, 0.3, 1],
-                              }}
-                              className={`h-full rounded-full ${toneStyle.barFill}`}
-                            />
-                          </div>
-                        </div>
-
-                        {/* 4. 3-Second Punchy Title + Razor-Sharp Action */}
-                        <div className="flex flex-col gap-2 pt-0.5">
-                          <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-relaxed">
+                        {/* 3. Title + Explicit Problem & Solution Rows (Zero Jargon, Zero Bars) */}
+                        <div className="flex flex-col gap-2.5">
+                          <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-snug">
                             {card.title}
                           </h3>
 
-                          {card.action && (
-                            <div className="rounded-md bg-surface/75 border border-outline/25 px-3 py-2.5 flex items-start gap-2">
-                              <span
-                                className={`material-symbols-outlined text-[16px] mt-0.5 shrink-0 ${toneStyle.heroText}`}
-                                aria-hidden="true"
-                              >
-                                arrow_left_alt
+                          {card.problem && (
+                            <div className="rounded-md bg-surface-variant/45 border border-outline/20 px-3 py-2 flex items-start gap-2">
+                              <span className="font-label text-label-sm text-ink-muted shrink-0 mt-0.5">
+                                المشكلة:
                               </span>
-                              <p className="font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed">
+                              <p className="font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed tabular-nums">
+                                {card.problem}
+                              </p>
+                            </div>
+                          )}
+
+                          {card.action && (
+                            <div className="rounded-md bg-surface/85 border border-outline/30 px-3 py-2 flex items-start gap-2">
+                              <span
+                                className={`font-label text-label-sm font-semibold shrink-0 mt-0.5 ${toneStyle.heroText}`}
+                              >
+                                الحل:
+                              </span>
+                              <p className="font-body text-body-sm text-ink font-medium whitespace-normal break-words leading-relaxed tabular-nums">
                                 {card.action}
                               </p>
                             </div>
                           )}
 
-                          {/* Optional Compact Copy-Ready Script Drawer */}
+                          {/* Optional Customer-Facing Copy-Ready Script */}
                           {card.cta_script && (
-                            <div className="flex flex-col gap-1.5">
+                            <div className="flex flex-col gap-1.5 pt-0.5">
                               <div className="flex items-center justify-between gap-2">
                                 <button
                                   type="button"
@@ -846,7 +822,7 @@ export function Dashboard() {
                                   <span>
                                     {isScriptOpen
                                       ? "إخفاء نص العرض"
-                                      : "عرض نص العرض الجاهز"}
+                                      : "معاينة نص العرض"}
                                   </span>
                                 </button>
 
@@ -871,7 +847,7 @@ export function Dashboard() {
                                   <span>
                                     {copiedCardId === card.id
                                       ? "تم النسخ"
-                                      : "نسخ النص"}
+                                      : "نسخ العرض"}
                                   </span>
                                 </button>
                               </div>

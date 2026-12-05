@@ -245,26 +245,51 @@ function StructuredAdvisorBento({
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch">
-            {trends.map((tr, i) => (
-              <div
-                key={`${tr.topic}-${i}`}
-                className="rounded-sm bg-surface/75 border border-outline/30 p-3 flex flex-col justify-between gap-1.5 h-full"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-title text-body-sm text-ink whitespace-normal break-words leading-snug">
-                    {tr.topic}
-                  </span>
-                  {tr.traffic && (
-                    <span className="rounded-full bg-coral/15 text-coral px-2.5 py-0.5 font-label text-label-sm tabular-nums shrink-0">
-                      {tr.traffic}
-                    </span>
+            {trends.map((tr, i) => {
+              const sourceUrl =
+                tr.source_url && /^https?:\/\//i.test(tr.source_url)
+                  ? tr.source_url
+                  : "";
+              const sourceLabel =
+                tr.source_name || getHostname(sourceUrl) || "رابط المصدر";
+
+              return (
+                <div
+                  key={`${tr.topic}-${i}`}
+                  className="rounded-sm bg-surface/75 border border-outline/30 p-3 flex flex-col justify-between gap-2.5 h-full"
+                >
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-title text-body-sm text-ink whitespace-normal break-words leading-snug">
+                        {tr.topic}
+                      </span>
+                      {tr.traffic && (
+                        <span className="rounded-full bg-coral/15 text-coral px-2.5 py-0.5 font-label text-label-sm tabular-nums shrink-0">
+                          {tr.traffic}
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                      {tr.relevance}
+                    </p>
+                  </div>
+
+                  {sourceUrl && (
+                    <div className="pt-2 border-t border-outline/20">
+                      <a
+                        href={sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-surface-container/90 hover:bg-primary hover:text-on-primary border border-outline/35 px-2.5 py-1 font-label text-label-sm text-sky transition-colors"
+                      >
+                        <span>المصدر: {sourceLabel}</span>
+                        <span aria-hidden="true">↗</span>
+                      </a>
+                    </div>
                   )}
                 </div>
-                <p className="font-body text-label-sm text-ink-muted whitespace-normal break-words leading-relaxed">
-                  {tr.relevance}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
