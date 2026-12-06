@@ -57,10 +57,90 @@ function formatArabicReportText(raw: string | null | undefined): string {
     .replace(/\bROAS\b/g, "عائد الإعلان")
     .replace(/\bCOGS\b/g, "تكلفة البضاعة")
     .replace(/\bSKU\b/g, "المنتج")
-    .replace(/\bDM\b/g, "الرسائل")
+    .replace(/\bDM\b/gi, "الرسائل")
     .replace(/اللقطة المالية/g, "أرقام المتجر")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\\n/g, "\n")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/[ \t]+/g, " ")
+        .replace(/^[•\-–—*]\s*/, "")
+        .trim()
+    )
+    .filter(Boolean)
+    .join("\n");
+}
+
+function splitReportLines(text: string): string[] {
+  const cleaned = formatArabicReportText(text);
+  if (!cleaned) return [];
+
+  const newlineParts = cleaned
+    .split("\n")
+    .map((line) => line.replace(/^[•\-–—*]\s*/, "").trim())
+    .filter(Boolean);
+
+  if (newlineParts.length > 1) {
+    return newlineParts;
+  }
+
+  // Fallback for older single-paragraph saved rows: split cleanly on sentence boundaries
+  // without breaking currency ("د.أ") or decimals ("12.5").
+  const single = newlineParts[0] ?? "";
+  const fallbackParts = single
+    .split(/(?<!د)\.\s+|؛\s+/)
+    .map((part) => part.replace(/\.$/, "").trim())
+    .filter(Boolean);
+
+  return fallbackParts.length > 0 ? fallbackParts : [single];
+}
+
+const METRIC_UNIT_REGEX =
+  /(\d+(?:[.,]\d+)?\s*(?:د\.أ|%|قطعة|قطع|وحدة|وحدات|طلب|طلبات|طلباً|طلبًا|منتج|منتجات|رسالة|رسائل|محادثة|محادثات|مبيعات|إلغاء|إلغاءات|يوم|أيام|يوماً|يومًا))/g;
+
+function renderHighlightedSegment(
+  text: string,
+  pillClass: string,
+  keyPrefix: string
+) {
+  const parts = text.split(METRIC_UNIT_REGEX);
+  return parts.map((part, idx) => {
+    if (idx % 2 === 1) {
+      return (
+        <span
+          key={`${keyPrefix}-m-${idx}`}
+          className={`inline-flex items-center rounded-md px-1.5 py-0.5 mx-0.5 font-bold tabular-nums leading-tight ${pillClass}`}
+        >
+          {part.trim()}
+        </span>
+      );
+    }
+    return <span key={`${keyPrefix}-t-${idx}`}>{part}</span>;
+  });
+}
+
+function renderReportBulletLine(
+  line: string,
+  pillClass: string,
+  keyPrefix: string
+) {
+  const colonIdx = line.indexOf(":");
+  if (colonIdx > 1 && colonIdx <= 44) {
+    const label = line.slice(0, colonIdx).trim();
+    const rest = line.slice(colonIdx + 1).trim();
+    if (label && rest) {
+      return (
+        <>
+          <span className="font-semibold text-ink">
+            {renderHighlightedSegment(label, pillClass, `${keyPrefix}-lbl`)}:
+          </span>{" "}
+          {renderHighlightedSegment(rest, pillClass, `${keyPrefix}-val`)}
+        </>
+      );
+    }
+  }
+  return renderHighlightedSegment(line, pillClass, `${keyPrefix}-full`);
 }
 
 export function Dashboard() {
@@ -199,32 +279,39 @@ export function Dashboard() {
     return {
       financialSummary:
         products.length > 0
-          ? `إجمالي قيمة المخزون بسعر الشراء ${totalFrozenCash.toFixed(2)} د.أ عبر ${products.length} منتجات، بصافي ربح مسجّل ${metrics.netProfit.toFixed(2)} د.أ.${
-              criticalLowStock.length > 0
-                ? ` يوجد ${criticalLowStock.length} منتج بمخزون حرج (قطعتان أو أقل): ${criticalLowStock
-                    .map((p) => `${p.name} (${p.stockQuantity})`)
-                    .join("، ")}.`
-                : ""
-            }`
+          ? [
+              `إجمالي قيمة المخزون بسعر الشراء: ${totalFrozenCash.toFixed(2)} د.أ عبر ${products.length} منتجات`,
+              `صافي الربح المسجّل: ${metrics.netProfit.toFixed(2)} د.أ بهامش ${metrics.profitMarginPct}%`,
+              ...(criticalLowStock.length > 0
+                ? [
+                    `المخزون الحرج: ${criticalLowStock
+                      .map((p) => `${p.name} (${p.stockQuantity} قطعة)`)
+                      .join("، ")}`,
+                  ]
+                : []),
+            ].join("\n")
           : "جاري قراءة أرقام الكاش والمخزون من قاعدة البيانات...",
       marketingSummary:
         customerMessagesCount > 0 || orders.length > 0
-          ? `تم تسجيل ${customerMessagesCount} رسالة واردة من زبائن إنستغرام عبر ${conversations.length} محادثة، مع ${metrics.confirmedOrdersCount} طلبات مؤكدة من أصل ${orders.length} طلب.`
+          ? [
+              `رسائل الزبائن الواردة: ${customerMessagesCount} رسالة عبر ${conversations.length} محادثة`,
+              `الطلبات المؤكدة: ${metrics.confirmedOrdersCount} طلبات من أصل ${orders.length} طلب`,
+            ].join("\n")
           : "لا توجد رسائل زبائن مسجّلة حتى الآن.",
       alertsSummary:
         cancelledOrders.length > 0 || missingCostProducts.length > 0
           ? [
-              cancelledOrders.length > 0
-                ? `عدد الطلبات الملغاة المسجّلة ${cancelledOrders.length} طلبات.`
-                : "",
-              missingCostProducts.length > 0
-                ? `يوجد ${missingCostProducts.length} منتج بسعر شراء 0 د.أ (${missingCostProducts
-                    .map((p) => p.name)
-                    .join("، ")}).`
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" ")
+              ...(cancelledOrders.length > 0
+                ? [`الطلبات الملغاة المسجّلة: ${cancelledOrders.length} طلبات`]
+                : []),
+              ...(missingCostProducts.length > 0
+                ? [
+                    `منتجات بسعر شراء 0 د.أ: ${missingCostProducts
+                      .map((p) => `${p.name} (${p.stockQuantity} قطعة)`)
+                      .join("، ")}`,
+                  ]
+                : []),
+            ].join("\n")
           : "لا توجد أرقام شاذة أو طلبات ملغاة مسجّلة حالياً.",
       reportDate: todayAmman,
       isFromSavedInsight: false,
@@ -243,6 +330,9 @@ export function Dashboard() {
         iconBgClass: "bg-success/15 text-success-text",
         badgeClass: "bg-success/12 text-success-text",
         accentBarClass: "bg-emerald-start",
+        bulletDotClass: "bg-emerald-start",
+        metricPillClass:
+          "bg-success/12 border border-success/25 text-success-text",
       },
       {
         id: "marketing",
@@ -254,6 +344,9 @@ export function Dashboard() {
         iconBgClass: "bg-orb-purple/15 text-orb-indigo",
         badgeClass: "bg-orb-purple/12 text-orb-indigo",
         accentBarClass: "bg-orb-indigo",
+        bulletDotClass: "bg-orb-indigo",
+        metricPillClass:
+          "bg-orb-purple/12 border border-orb-indigo/25 text-orb-indigo",
       },
       {
         id: "alerts",
@@ -265,6 +358,9 @@ export function Dashboard() {
         iconBgClass: "bg-danger/12 text-danger-text",
         badgeClass: "bg-danger/12 text-danger-text",
         accentBarClass: "bg-danger",
+        bulletDotClass: "bg-danger",
+        metricPillClass:
+          "bg-danger/10 border border-danger/25 text-danger-text",
       },
     ],
     [effectiveReport]
@@ -887,9 +983,26 @@ export function Dashboard() {
                         {section.badge}
                       </span>
                     </div>
-                    <p className="font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed tabular-nums">
-                      {section.body}
-                    </p>
+                    <ul className="space-y-2.5 pt-0.5">
+                      {splitReportLines(section.body).map((line, lineIdx) => (
+                        <li
+                          key={`${section.id}-line-${lineIdx}`}
+                          className="flex items-start gap-2 font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed tabular-nums"
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 mt-2 ${section.bulletDotClass}`}
+                            aria-hidden="true"
+                          />
+                          <span className="flex-1 min-w-0">
+                            {renderReportBulletLine(
+                              line,
+                              section.metricPillClass,
+                              `${section.id}-${lineIdx}`
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
               </motion.section>
