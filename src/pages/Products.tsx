@@ -13,31 +13,27 @@ import {
   StaggerSection,
 } from "../components/motion/SpatialMotion";
 
-const CATEGORIES: ("الكل" | ProductCategory)[] = [
-  "الكل",
-  "عطور",
-  "أزياء",
-  "هدايا المنزل",
-  "إكسسوارات",
-];
-
 export function Products() {
   const {
     storeId,
+    categories,
     products,
     error,
     addProduct,
     updateProduct,
     adjustStock,
     toggleProductBot,
+    addCategory,
+    deleteCategory,
   } = useStoreData();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const reduced = useReducedMotion();
 
-  const [selectedCategory, setSelectedCategory] = useState<
-    "الكل" | ProductCategory
-  >("الكل");
+  const [selectedCategory, setSelectedCategory] = useState<string>("الكل");
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryFeedback, setCategoryFeedback] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [editingCostId, setEditingCostId] = useState<string | null>(null);
   const [inlineCostVal, setInlineCostVal] = useState("");
@@ -55,7 +51,7 @@ export function Products() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [name, setName] = useState("");
   const [subtitle, setSubtitle] = useState("");
-  const [category, setCategory] = useState<ProductCategory>("عطور");
+  const [category, setCategory] = useState<ProductCategory>("");
   const [priceStr, setPriceStr] = useState("10.00");
   const [costPriceStr, setCostPriceStr] = useState("4.00");
   const [competitorPriceStr, setCompetitorPriceStr] = useState("");
@@ -81,7 +77,7 @@ export function Products() {
     setEditingProduct(null);
     setName("");
     setSubtitle("");
-    setCategory("عطور");
+    setCategory(categories[0] ?? "");
     setPriceStr("10.00");
     setCostPriceStr("4.00");
     setCompetitorPriceStr("");
@@ -267,6 +263,29 @@ export function Products() {
     navigate(`/advisor?q=${encodeURIComponent(prompt)}`);
   }
 
+  async function handleQuickAddCategory() {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) {
+      setAddingCategory(false);
+      return;
+    }
+    const res = await addCategory(trimmed);
+    if (res.ok) {
+      setNewCategoryName("");
+      setAddingCategory(false);
+      setCategoryFeedback(null);
+    } else if (res.error) {
+      setCategoryFeedback(res.error);
+    }
+  }
+
+  async function handleQuickDeleteCategory(cat: string) {
+    const res = await deleteCategory(cat);
+    if (res.ok && selectedCategory === cat) {
+      setSelectedCategory("الكل");
+    }
+  }
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
@@ -416,53 +435,158 @@ export function Products() {
         </StaggerCard>
       </StaggerSection>
 
-      {/* Category Pills & Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-full liquid-glass-pill p-1">
-          {CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className="relative rounded-full px-4 py-1.5 font-label text-label-md transition-colors"
+      {/* Dynamic Merchant-Defined Category Pills & Quick Manager + Search */}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl liquid-glass-pill p-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory("الكل")}
+              className="relative rounded-full px-4 py-1.5 font-label text-label-md transition-colors"
+            >
+              {selectedCategory === "الكل" && (
+                <motion.span
+                  layoutId="productsCategoryPill"
+                  transition={SPRING_PILL}
+                  className="absolute inset-0 rounded-full bg-primary shadow-sm"
+                />
+              )}
+              <span
+                className={`relative z-10 ${
+                  selectedCategory === "الكل"
+                    ? "text-on-primary"
+                    : "text-ink-muted hover:text-ink"
+                }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="productsCategoryPill"
-                    transition={SPRING_PILL}
-                    className="absolute inset-0 rounded-full bg-primary shadow-sm"
-                  />
-                )}
-                <span
-                  className={`relative z-10 ${
-                    active ? "text-on-primary" : "text-ink-muted hover:text-ink"
-                  }`}
+                الكل ({products.length})
+              </span>
+            </button>
+
+            {categories.map((cat) => {
+              const active = selectedCategory === cat;
+              return (
+                <div
+                  key={cat}
+                  className="relative inline-flex items-center rounded-full"
                 >
-                  {cat === "الكل" ? `الكل (${products.length})` : cat}
+                  {active && (
+                    <motion.span
+                      layoutId="productsCategoryPill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-full bg-primary shadow-sm"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`relative z-10 rounded-r-full pr-3.5 pl-1.5 py-1.5 font-label text-label-md transition-colors ${
+                      active ? "text-on-primary" : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickDeleteCategory(cat)}
+                    aria-label={`حذف تصنيف ${cat}`}
+                    title={`حذف تصنيف ${cat}`}
+                    className={`relative z-10 rounded-l-full pl-2.5 pr-1 py-1.5 transition-colors ${
+                      active
+                        ? "text-on-primary/80 hover:text-on-primary"
+                        : "text-ink-muted/70 hover:text-danger-text"
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[13px]">
+                      close
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+
+            {addingCategory ? (
+              <div className="inline-flex items-center gap-1 rounded-full bg-surface-container border border-primary/50 px-2.5 py-1">
+                <input
+                  type="text"
+                  autoFocus
+                  value={newCategoryName}
+                  onChange={(e) => {
+                    setNewCategoryName(e.target.value);
+                    setCategoryFeedback(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleQuickAddCategory();
+                    } else if (e.key === "Escape") {
+                      setAddingCategory(false);
+                      setNewCategoryName("");
+                    }
+                  }}
+                  placeholder="اسم التصنيف..."
+                  className="bg-transparent border-0 p-0 text-label-md text-ink placeholder:text-ink-muted focus:outline-none w-28"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleQuickAddCategory()}
+                  aria-label="حفظ التصنيف"
+                  className="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center"
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    check
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingCategory(false);
+                    setNewCategoryName("");
+                  }}
+                  aria-label="إلغاء"
+                  className="w-6 h-6 rounded-full hover:bg-surface-variant text-ink-muted flex items-center justify-center"
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    close
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAddingCategory(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-outline/60 hover:border-primary px-3 py-1.5 font-label text-label-sm text-ink-muted hover:text-ink transition-colors"
+              >
+                <span className="material-symbols-outlined text-[14px]">
+                  add
                 </span>
+                <span>تصنيف جديد</span>
               </button>
-            );
-          })}
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 rounded-full liquid-glass-pill px-3.5 py-1.5">
+            <span
+              className="material-symbols-outlined text-[16px] text-ink-muted"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="بحث باسم المنتج أو المنافس..."
+              aria-label="بحث باسم المنتج"
+              className="bg-transparent border-0 p-0 text-body-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-0 w-48"
+            />
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 rounded-full liquid-glass-pill px-3.5 py-1.5">
-          <span
-            className="material-symbols-outlined text-[16px] text-ink-muted"
-            aria-hidden="true"
-          >
-            search
-          </span>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث باسم المنتج أو المنافس..."
-            aria-label="بحث باسم المنتج"
-            className="bg-transparent border-0 p-0 text-body-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-0 w-48"
-          />
-        </div>
+        {categoryFeedback && (
+          <p className="font-label text-label-sm text-danger-text px-2">
+            {categoryFeedback}
+          </p>
+        )}
       </div>
 
       {/* Frosted Product Catalog Table with Cost Price, Competitor Price & Net Profit / Unit */}
@@ -881,20 +1005,21 @@ export function Products() {
                   </div>
                   <div>
                     <label className="block font-label text-label-md text-ink mb-1">
-                      التصنيف
+                      التصنيف (اختر أو اكتب تصنيفاً جديداً)
                     </label>
-                    <select
+                    <input
+                      type="text"
+                      list="merchant-product-categories"
                       value={category}
-                      onChange={(e) =>
-                        setCategory(e.target.value as ProductCategory)
-                      }
+                      onChange={(e) => setCategory(e.target.value)}
+                      placeholder="مثال: إلكترونيات، ملابس، هدايا..."
                       className="w-full rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3.5 py-2.5 text-body-md text-ink focus:outline-none focus:border-primary"
-                    >
-                      <option value="عطور">عطور</option>
-                      <option value="أزياء">أزياء</option>
-                      <option value="هدايا المنزل">هدايا المنزل</option>
-                      <option value="إكسسوارات">إكسسوارات</option>
-                    </select>
+                    />
+                    <datalist id="merchant-product-categories">
+                      {categories.map((cat) => (
+                        <option key={cat} value={cat} />
+                      ))}
+                    </datalist>
                   </div>
                 </div>
 

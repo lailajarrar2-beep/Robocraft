@@ -56,6 +56,10 @@ export interface ActionResult {
 
 interface StoreDataContextValue {
   storeId: string | null;
+  storeName: string;
+  notificationEmail: string;
+  emailNotificationsEnabled: boolean;
+  categories: string[];
   products: Product[];
   orders: Order[];
   conversations: Conversation[];
@@ -72,6 +76,13 @@ interface StoreDataContextValue {
   updateProduct: (id: string, patch: Partial<Product>) => Promise<void>;
   adjustStock: (id: string, delta: number) => Promise<void>;
   toggleProductBot: (id: string) => Promise<void>;
+  addCategory: (category: string) => Promise<ActionResult>;
+  deleteCategory: (category: string) => Promise<ActionResult>;
+  updateEmailSettings: (
+    email: string,
+    enabled: boolean
+  ) => Promise<ActionResult>;
+  sendTestOrderEmail: (overrideEmail?: string) => Promise<ActionResult>;
   confirmOrder: (orderId: string) => Promise<ActionResult>;
   cancelOrder: (orderId: string) => Promise<void>;
   createManualOrder: (draft: ManualOrderDraft) => void;
@@ -272,6 +283,11 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
   const isAuthenticated = Boolean(session && userId);
 
   const [storeId, setStoreId] = useState<string | null>(null);
+  const [storeName, setStoreName] = useState<string>("متجري");
+  const [notificationEmail, setNotificationEmail] = useState<string>("");
+  const [emailNotificationsEnabled, setEmailNotificationsEnabled] =
+    useState<boolean>(true);
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [lowStockThreshold, setLowStockThreshold] = useState<number>(5);
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -281,6 +297,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
   const resetStoreState = useCallback(() => {
     setStoreId(null);
+    setStoreName("متجري");
+    setNotificationEmail("");
+    setEmailNotificationsEnabled(true);
+    setCustomCategories([]);
     setLowStockThreshold(5);
     setProducts([]);
     setOrders([]);
@@ -302,13 +322,15 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       const [storeRes, productsRes, ordersRes, convsRes] = await Promise.all([
         supabase
           .from("stores")
-          .select("id, low_stock_threshold")
+          .select(
+            "id, name, low_stock_threshold, notification_email, email_notifications_enabled, custom_categories"
+          )
           .limit(1)
           .maybeSingle(),
         supabase
           .from("products")
           .select(
-            "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, image_url, created_at, product_images ( image_path, is_primary )"
+            "id, name, description, category, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, image_url, created_at, product_images ( image_path, is_primary )"
           )
           .order("created_at", { ascending: false }),
         supabase
@@ -353,6 +375,21 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
       if (storeRes.data) {
         setStoreId(String(storeRes.data.id));
+        setStoreName(storeRes.data.name ? String(storeRes.data.name) : "متجري");
+        setNotificationEmail(
+          storeRes.data.notification_email
+            ? String(storeRes.data.notification_email)
+            : ""
+        );
+        setEmailNotificationsEnabled(
+          storeRes.data.email_notifications_enabled !== false
+        );
+        const rawCats = Array.isArray(storeRes.data.custom_categories)
+          ? (storeRes.data.custom_categories as unknown[])
+              .map((c) => String(c ?? "").trim())
+              .filter(Boolean)
+          : [];
+        setCustomCategories(Array.from(new Set(rawCats)));
         setLowStockThreshold(Number(storeRes.data.low_stock_threshold ?? 5));
       }
       const resolvedThreshold = Number(
@@ -395,7 +432,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           id: String(row.id),
           name: String(row.name ?? ""),
           subtitle: row.description ? String(row.description) : "",
-          category: "عطور" as ProductCategory,
+          category: row.category ? String(row.category).trim() : "",
           price: Number(row.price ?? 0),
           costPrice: Number(row.cost_price ?? 0),
           competitorPrice:
@@ -699,6 +736,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       }
 
       const cleanImageUrl = sanitizeImageUrl(draft.imageUrl);
+      const cleanCategory = draft.category.trim();
 
       const { data, error: insertErr } = await supabase
         .from("products")
@@ -706,6 +744,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           store_id: resolvedStoreId,
           name: draft.name.trim(),
           description: draft.subtitle.trim() || null,
+          category: cleanCategory || null,
           price: Number(draft.price),
           cost_price: Number(draft.costPrice),
           competitor_price:
@@ -720,7 +759,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           image_url: cleanImageUrl,
         })
         .select(
-          "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, image_url, created_at"
+          "id, name, description, category, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, image_url, created_at"
         )
         .single();
 
@@ -730,11 +769,21 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       }
 
       if (data) {
+        const savedCategory = data.category ? String(data.category).trim() : "";
+        if (savedCategory && !customCategories.includes(savedCategory)) {
+          const nextCats = [...customCategories, savedCategory];
+          setCustomCategories(nextCats);
+          void supabase
+            .from("stores")
+            .update({ custom_categories: nextCats })
+            .eq("id", resolvedStoreId);
+        }
+
         const created: Product = {
           id: String(data.id),
           name: String(data.name),
           subtitle: data.description ? String(data.description) : "",
-          category: draft.category,
+          category: savedCategory,
           price: Number(data.price ?? 0),
           costPrice: Number(data.cost_price ?? 0),
           competitorPrice:
@@ -756,7 +805,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         setProducts((prev) => [created, ...prev]);
       }
     },
-    [lowStockThreshold, storeId]
+    [customCategories, lowStockThreshold, storeId]
   );
 
   const updateProduct = useCallback(
@@ -764,6 +813,9 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       const dbPatch: Record<string, unknown> = {};
       if (patch.name !== undefined) dbPatch.name = patch.name;
       if (patch.subtitle !== undefined) dbPatch.description = patch.subtitle;
+      if (patch.category !== undefined) {
+        dbPatch.category = patch.category.trim() || null;
+      }
       if (patch.price !== undefined) dbPatch.price = patch.price;
       if (patch.costPrice !== undefined) dbPatch.cost_price = patch.costPrice;
       if (patch.competitorPrice !== undefined)
@@ -789,16 +841,30 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const normalizedPatch: Partial<Product> =
-        patch.imageUrl !== undefined
-          ? { ...patch, imageUrl: sanitizeImageUrl(patch.imageUrl) ?? "" }
-          : patch;
+      const cleanCat =
+        patch.category !== undefined ? patch.category.trim() : undefined;
+      if (cleanCat && !customCategories.includes(cleanCat) && storeId) {
+        const nextCats = [...customCategories, cleanCat];
+        setCustomCategories(nextCats);
+        void supabase
+          .from("stores")
+          .update({ custom_categories: nextCats })
+          .eq("id", storeId);
+      }
+
+      const normalizedPatch: Partial<Product> = {
+        ...patch,
+        ...(cleanCat !== undefined ? { category: cleanCat } : {}),
+        ...(patch.imageUrl !== undefined
+          ? { imageUrl: sanitizeImageUrl(patch.imageUrl) ?? "" }
+          : {}),
+      };
 
       setProducts((prev) =>
         prev.map((p) => (p.id === id ? { ...p, ...normalizedPatch } : p))
       );
     },
-    []
+    [customCategories, storeId]
   );
 
   const adjustStock = useCallback(
@@ -1071,6 +1137,190 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     [conversations, storeId]
   );
 
+  const categories = useMemo(() => {
+    const merged = new Set<string>(customCategories);
+    for (const p of products) {
+      const c = p.category.trim();
+      if (c) merged.add(c);
+    }
+    return Array.from(merged);
+  }, [customCategories, products]);
+
+  const addCategory = useCallback(
+    async (category: string): Promise<ActionResult> => {
+      const trimmed = category.trim();
+      if (!trimmed) {
+        return { ok: false, error: "يرجى كتابة اسم التصنيف." };
+      }
+      if (categories.includes(trimmed)) {
+        return { ok: false, error: "هذا التصنيف موجود بالفعل." };
+      }
+
+      let resolvedStoreId = storeId;
+      if (!resolvedStoreId) {
+        const { data: rpcStoreId } = await supabase.rpc("get_my_store_id");
+        if (rpcStoreId) {
+          resolvedStoreId = String(rpcStoreId);
+          setStoreId(resolvedStoreId);
+        }
+      }
+      if (!resolvedStoreId) {
+        return { ok: false, error: "تعذّر تحديد معرف المتجر." };
+      }
+
+      const nextCats = [...customCategories, trimmed];
+      setCustomCategories(nextCats);
+
+      const { error: updateErr } = await supabase
+        .from("stores")
+        .update({ custom_categories: nextCats })
+        .eq("id", resolvedStoreId);
+
+      if (updateErr) {
+        setCustomCategories(customCategories);
+        return { ok: false, error: "تعذّر حفظ التصنيف الجديد." };
+      }
+
+      return { ok: true };
+    },
+    [categories, customCategories, storeId]
+  );
+
+  const deleteCategory = useCallback(
+    async (category: string): Promise<ActionResult> => {
+      const trimmed = category.trim();
+      if (!trimmed || !storeId) {
+        return { ok: false, error: "تعذّر حذف التصنيف." };
+      }
+
+      const prevCats = customCategories;
+      const nextCats = customCategories.filter((c) => c !== trimmed);
+      setCustomCategories(nextCats);
+
+      const { error: storeErr } = await supabase
+        .from("stores")
+        .update({ custom_categories: nextCats })
+        .eq("id", storeId);
+
+      if (storeErr) {
+        setCustomCategories(prevCats);
+        return { ok: false, error: "تعذّر حذف التصنيف من المتجر." };
+      }
+
+      // Clear category on products that referenced this deleted category
+      const affectedIds = products
+        .filter((p) => p.category.trim() === trimmed)
+        .map((p) => p.id);
+      if (affectedIds.length > 0) {
+        await supabase
+          .from("products")
+          .update({ category: null })
+          .in("id", affectedIds);
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.category.trim() === trimmed ? { ...p, category: "" } : p
+          )
+        );
+      }
+
+      return { ok: true };
+    },
+    [customCategories, products, storeId]
+  );
+
+  const updateEmailSettings = useCallback(
+    async (email: string, enabled: boolean): Promise<ActionResult> => {
+      const trimmed = email.trim();
+      if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        return {
+          ok: false,
+          error: "يرجى إدخال عنوان بريد إلكتروني صحيح.",
+        };
+      }
+
+      let resolvedStoreId = storeId;
+      if (!resolvedStoreId) {
+        const { data: rpcStoreId } = await supabase.rpc("get_my_store_id");
+        if (rpcStoreId) {
+          resolvedStoreId = String(rpcStoreId);
+          setStoreId(resolvedStoreId);
+        }
+      }
+      if (!resolvedStoreId) {
+        return { ok: false, error: "تعذّر تحديد معرف المتجر." };
+      }
+
+      const { error: updateErr } = await supabase
+        .from("stores")
+        .update({
+          notification_email: trimmed || null,
+          email_notifications_enabled: enabled,
+        })
+        .eq("id", resolvedStoreId);
+
+      if (updateErr) {
+        return {
+          ok: false,
+          error: "تعذّر حفظ إعدادات البريد الإلكتروني.",
+        };
+      }
+
+      setNotificationEmail(trimmed);
+      setEmailNotificationsEnabled(enabled);
+      return { ok: true };
+    },
+    [storeId]
+  );
+
+  const sendTestOrderEmail = useCallback(
+    async (overrideEmail?: string): Promise<ActionResult> => {
+      const target = (overrideEmail ?? notificationEmail).trim();
+      if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+        return {
+          ok: false,
+          error: "يرجى إدخال بريد إلكتروني صحيح أولاً.",
+        };
+      }
+
+      const ordersUrl = `${window.location.origin}/orders`;
+      const { data, error: invokeErr } = await supabase.functions.invoke<{
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      }>("send-order-email", {
+        body: {
+          mode: "test",
+          override_email: target,
+          orders_url: ordersUrl,
+        },
+      });
+
+      if (invokeErr || !data?.ok) {
+        let msg = data?.message;
+        if (!msg && invokeErr) {
+          try {
+            const ctx = (invokeErr as { context?: Response }).context;
+            if (ctx && typeof ctx.json === "function") {
+              const parsed = (await ctx.json()) as { message?: string };
+              msg = parsed?.message;
+            }
+          } catch {
+            // fallback below
+          }
+        }
+        return {
+          ok: false,
+          error:
+            msg ||
+            "تعذّر إرسال الإيميل التجريبي. تأكد من ربط حساب Gmail في n8n وتفعيل الإعداد.",
+        };
+      }
+
+      return { ok: true };
+    },
+    [notificationEmail]
+  );
+
   const metrics = useMemo(
     () => computeFinancialMetrics(orders, products, conversations, "month"),
     [orders, products, conversations]
@@ -1096,6 +1346,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<StoreDataContextValue>(
     () => ({
       storeId,
+      storeName,
+      notificationEmail,
+      emailNotificationsEnabled,
+      categories,
       products,
       orders,
       conversations,
@@ -1110,6 +1364,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       updateProduct,
       adjustStock,
       toggleProductBot,
+      addCategory,
+      deleteCategory,
+      updateEmailSettings,
+      sendTestOrderEmail,
       confirmOrder,
       cancelOrder,
       createManualOrder,
@@ -1119,6 +1377,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     }),
     [
       storeId,
+      storeName,
+      notificationEmail,
+      emailNotificationsEnabled,
+      categories,
       products,
       orders,
       conversations,
@@ -1133,6 +1395,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       updateProduct,
       adjustStock,
       toggleProductBot,
+      addCategory,
+      deleteCategory,
+      updateEmailSettings,
+      sendTestOrderEmail,
       confirmOrder,
       cancelOrder,
       createManualOrder,

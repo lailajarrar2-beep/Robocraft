@@ -3,7 +3,6 @@ import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "../components/AuthContext";
 import { useOrderAlerts } from "../hooks/useOrderAlerts";
-import { usePwaInstall } from "../hooks/usePwaInstall";
 import {
   SPRING_PILL,
   SPRING_POPOVER,
@@ -25,7 +24,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     to: "/inbox",
-    label: "صندوق الوارد",
+    label: "الرسائل",
     icon: "chat_bubble",
     placeholder: "لخّص محادثات إنستغرام غير المقروءة...",
   },
@@ -49,16 +48,21 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     to: "/advisor",
-    label: "المستشار الذكي",
+    label: "المستشار",
     icon: "psychology",
     placeholder: "اسأل المستشار المالي والتسويقي عن أرباح متجرك...",
+  },
+  {
+    to: "/settings",
+    label: "الإعدادات",
+    icon: "settings",
+    placeholder: "ابحث أو اسأل المستشار عن إعدادات متجرك...",
   },
 ];
 
 export function AppShell() {
   const { user, signOut } = useAuth();
   const { alerts, unreadCount, markAllRead } = useOrderAlerts();
-  const { canInstall, isInstalled, promptInstall } = usePwaInstall();
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -68,7 +72,6 @@ export function AppShell() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [commandText, setCommandText] = useState("");
-  const [installToast, setInstallToast] = useState<string | null>(null);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const quickRef = useRef<HTMLDivElement>(null);
@@ -102,16 +105,6 @@ export function AppShell() {
   async function handleLogout() {
     await signOut();
     navigate("/login", { replace: true });
-  }
-
-  async function handleInstallClick() {
-    const result = await promptInstall();
-    if (result === "unavailable") {
-      setInstallToast(
-        "يمكنك تثبيت متجري من قائمة المتصفح (إضافة إلى الشاشة الرئيسية)."
-      );
-      window.setTimeout(() => setInstallToast(null), 3500);
-    }
   }
 
   function handleCommandSubmit(e: FormEvent) {
@@ -193,26 +186,8 @@ export function AppShell() {
             />
           </form>
 
-          {/* Left (RTL End): PWA Install + Notifications */}
+          {/* Left (RTL End): Notifications */}
           <div className="relative flex items-center gap-2 shrink-0" ref={notifRef}>
-            {!isInstalled && (
-              <motion.button
-                type="button"
-                whileTap={reduced ? undefined : { scale: 0.96 }}
-                onClick={() => void handleInstallClick()}
-                title={canInstall ? "تثبيت التطبيق الآن" : "تثبيت التطبيق"}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-surface-container/20 hover:bg-surface-container/30 border border-surface-container/35 px-3 py-1.5 font-label text-label-sm text-on-primary transition-colors"
-              >
-                <span
-                  className="material-symbols-outlined text-[15px]"
-                  aria-hidden="true"
-                >
-                  install_desktop
-                </span>
-                <span>تثبيت التطبيق</span>
-              </motion.button>
-            )}
-
             <motion.button
               type="button"
               whileTap={reduced ? undefined : { scale: 0.94 }}
@@ -330,26 +305,12 @@ export function AppShell() {
           </div>
         </header>
 
-        {/* Subtle PWA Toast */}
-        <AnimatePresence>
-          {installToast && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              className="self-center rounded-full liquid-glass-popover px-4 py-2 text-body-sm text-ink shadow-md"
-            >
-              {installToast}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Outer Subtle Spatial Glass Window */}
         <div className="rounded-xl liquid-glass-shell p-3.5 sm:p-5 flex items-stretch gap-4 flex-1">
-          {/* Right-Side Vertical Glass Icon Rail */}
+          {/* Right-Side Vertical Glass Icon + Label Rail (80px) */}
           <nav
             aria-label="التنقل الجانبي"
-            className="sticky top-6 self-start hidden lg:flex flex-col items-center gap-2 rounded-full liquid-glass-dark p-1.5 z-20"
+            className="no-print sticky top-6 self-start hidden lg:flex flex-col items-center gap-1.5 w-20 shrink-0 rounded-[28px] liquid-glass-dark px-1.5 py-2.5 z-20"
           >
             {NAV_ITEMS.map((item) => {
               const isActive =
@@ -364,13 +325,13 @@ export function AppShell() {
                   end={item.to === "/"}
                   aria-label={item.label}
                   title={item.label}
-                  className="relative w-10 h-10 rounded-full flex items-center justify-center transition-colors"
+                  className="relative w-full py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-colors"
                 >
                   {isActive && (
                     <motion.span
                       layoutId="activeRailCircle"
                       transition={SPRING_PILL}
-                      className="absolute inset-0 rounded-full bg-surface-container shadow-sm"
+                      className="absolute inset-0 rounded-2xl bg-surface-container shadow-sm"
                     />
                   )}
                   <span
@@ -388,11 +349,18 @@ export function AppShell() {
                   >
                     {item.icon}
                   </span>
+                  <span
+                    className={`relative z-10 text-[10px] font-medium leading-tight whitespace-nowrap transition-colors ${
+                      isActive ? "text-ink font-semibold" : "text-on-primary/85"
+                    }`}
+                  >
+                    {item.label}
+                  </span>
                 </NavLink>
               );
             })}
 
-            <div className="w-5 h-px bg-surface-container/30 my-1" />
+            <div className="w-8 h-px bg-surface-container/30 my-1" />
 
             <motion.button
               type="button"
@@ -400,13 +368,16 @@ export function AppShell() {
               onClick={() => void handleLogout()}
               aria-label="تسجيل الخروج"
               title="تسجيل الخروج"
-              className="w-10 h-10 rounded-full text-on-primary/85 hover:bg-danger/30 hover:text-on-primary flex items-center justify-center transition-colors"
+              className="w-full py-2 px-1 rounded-2xl text-on-primary/85 hover:bg-danger/30 hover:text-on-primary flex flex-col items-center justify-center gap-0.5 transition-colors"
             >
               <span
-                className="material-symbols-outlined text-[20px]"
+                className="material-symbols-outlined text-[19px]"
                 aria-hidden="true"
               >
                 logout
+              </span>
+              <span className="text-[10px] font-medium leading-tight whitespace-nowrap">
+                خروج
               </span>
             </motion.button>
           </nav>
@@ -436,11 +407,11 @@ export function AppShell() {
           </main>
         </div>
 
-        {/* Bottom Centered Floating Glass Dock + Quick Action + Button */}
-        <div className="sticky bottom-4 sm:bottom-5 self-center z-40 flex items-center gap-2.5 max-w-[96vw]">
+        {/* Mobile/Tablet Floating Glass Dock + Quick Action + Button */}
+        <div className="no-print sticky bottom-4 sm:bottom-5 self-center lg:self-end z-40 flex items-center gap-2.5 max-w-[96vw]">
           <nav
             aria-label="شريط التنقل السفلي"
-            className="rounded-full liquid-glass-dark px-2 py-1.5 flex items-center gap-1 overflow-x-auto"
+            className="lg:hidden rounded-full liquid-glass-dark px-2 py-1.5 flex items-center gap-1 overflow-x-auto"
           >
             {NAV_ITEMS.map((item) => {
               const isActive =

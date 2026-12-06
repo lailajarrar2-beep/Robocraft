@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "../components/AuthContext";
 import { useStoreData } from "../context/StoreDataContext";
-import { usePwaInstall } from "../hooks/usePwaInstall";
 import { getOrderTotals } from "../utils/analytics";
 import {
   fetchTodayInsight,
@@ -155,7 +154,6 @@ export function Dashboard() {
     loading: storeLoading,
     error,
   } = useStoreData();
-  const { isInstalled, promptInstall } = usePwaInstall();
   const reduced = useReducedMotion();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -501,24 +499,6 @@ export function Dashboard() {
             أرقامك الحقيقية.
           </p>
         </div>
-
-        {!isInstalled && (
-          <motion.button
-            type="button"
-            whileTap={reduced ? undefined : { scale: 0.97 }}
-            onClick={() => void promptInstall()}
-            title="تثبيت التطبيق"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-surface-container/75 border border-surface-container px-3.5 py-1.5 font-label text-label-md text-ink shadow-sm hover:bg-surface-container transition-colors"
-          >
-            <span
-              className="material-symbols-outlined text-[16px]"
-              aria-hidden="true"
-            >
-              install_desktop
-            </span>
-            <span>تثبيت التطبيق</span>
-          </motion.button>
-        )}
       </div>
 
       {/* Error Banner */}
@@ -717,19 +697,6 @@ export function Dashboard() {
                   بانتظار التأكيد
                 </span>
               </div>
-
-              <Link
-                to="/orders"
-                className="inline-flex items-center gap-1 rounded-full bg-surface-container/85 border border-surface-container px-3 py-1 font-label text-label-sm text-ink hover:bg-surface-container transition-colors shrink-0"
-              >
-                <span>عرض الطلبات</span>
-                <span
-                  className="material-symbols-outlined text-[14px]"
-                  aria-hidden="true"
-                >
-                  arrow_back
-                </span>
-              </Link>
             </div>
           </StaggerCard>
         </div>
@@ -1211,18 +1178,6 @@ export function Dashboard() {
                   className="bg-transparent border-0 p-0 text-body-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-0 w-36"
                 />
               </div>
-              <Link
-                to="/orders"
-                className="inline-flex items-center gap-1 rounded-full bg-surface-container/80 border border-surface-container px-3.5 py-1.5 font-label text-label-md text-ink hover:bg-surface-container transition-colors"
-              >
-                <span
-                  className="material-symbols-outlined text-[16px]"
-                  aria-hidden="true"
-                >
-                  filter_list
-                </span>
-                <span>تصفية</span>
-              </Link>
             </div>
           </div>
 

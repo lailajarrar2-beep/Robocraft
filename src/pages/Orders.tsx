@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
 import { getOrderTotals } from "../utils/analytics";
+import { exportOrderInvoiceExcel } from "../utils/invoiceExport";
 import type { OrderStatus, PaymentMethod } from "../types";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
@@ -16,6 +17,7 @@ type FilterKey = "all" | "confirmed" | "pending" | "cancelled";
 
 export function Orders() {
   const {
+    storeName,
     orders,
     products,
     metrics,
@@ -32,6 +34,7 @@ export function Orders() {
     orders[0]?.id ?? ""
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
 
   // Manual order form state
@@ -107,6 +110,19 @@ export function Orders() {
     showToast(`تم إلغاء الطلب #${selectedOrder.orderNumber}`);
   }
 
+  async function handleExportExcel() {
+    if (!selectedOrder || !selectedTotals || exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      await exportOrderInvoiceExcel(selectedOrder, selectedTotals, storeName);
+      showToast(`تم تصدير فاتورة #${selectedOrder.orderNumber} بصيغة Excel`);
+    } catch {
+      showToast("تعذّر تصدير الفاتورة بصيغة Excel. حاول مرة أخرى.");
+    } finally {
+      setExportingExcel(false);
+    }
+  }
+
   function handleManualSubmit(e: FormEvent) {
     e.preventDefault();
     if (!customerName.trim() || !productId) return;
@@ -161,7 +177,7 @@ export function Orders() {
   return (
     <div className="flex flex-col gap-4 flex-1">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 px-1">
+      <div className="no-print flex flex-wrap items-center justify-between gap-4 px-1">
         <div>
           <h1 className="font-display text-display-lg-mobile md:text-display-lg text-ink">
             الطلبات
@@ -214,7 +230,7 @@ export function Orders() {
       )}
 
       {/* Top Row: 3 Equal Sleek KPI Cards */}
-      <StaggerSection className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+      <StaggerSection className="no-print grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
         <StaggerCard className="rounded-lg liquid-glass p-4 sm:p-5 flex flex-col justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-amber/15 text-warning-text flex items-center justify-center shrink-0">
@@ -298,7 +314,7 @@ export function Orders() {
       {/* Bottom Split Workspace */}
       <section className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_1.18fr] gap-4 items-stretch">
         {/* RTL Right (46%): Orders List with Animated Filter Pills */}
-        <div className="rounded-lg liquid-glass p-4 flex flex-col gap-3 h-full">
+        <div className="no-print rounded-lg liquid-glass p-4 flex flex-col gap-3 h-full">
           <div
             role="tablist"
             aria-label="تصفية الطلبات"
@@ -407,7 +423,7 @@ export function Orders() {
 
         {/* RTL Left (54%): Crisp Invoice / Order Preview Sheet */}
         {selectedOrder && selectedTotals ? (
-          <article className="rounded-lg liquid-glass p-6 flex flex-col justify-between gap-5 h-full">
+          <article className="invoice-print-sheet rounded-lg liquid-glass p-6 flex flex-col justify-between gap-5 h-full">
             <div className="flex flex-col gap-5">
               {/* Store & Invoice Header (Instagram-Only Scope) */}
               <header className="flex items-start justify-between border-b border-outline/35 pb-4">
@@ -546,7 +562,7 @@ export function Orders() {
                 );
               })()}
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="no-print flex flex-wrap items-center gap-2.5">
                 {selectedOrder.status === "pending" && (
                   <motion.button
                     type="button"
@@ -566,21 +582,25 @@ export function Orders() {
 
                 <motion.button
                   type="button"
+                  disabled={exportingExcel}
                   whileTap={reduced ? undefined : { scale: 0.97 }}
-                  onClick={() =>
-                    showToast(
-                      `تم إرسال تذكير تلقائي للعميل ${selectedOrder.customerName} عبر إنستغرام`
-                    )
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface-container/85 border border-surface-container text-ink px-4 py-2 font-label text-label-md shadow-sm hover:bg-surface-container transition-colors"
+                  onClick={() => void handleExportExcel()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-start/15 border border-emerald-start/30 text-success-text px-4 py-2 font-label text-label-md shadow-sm hover:bg-emerald-start/25 transition-colors disabled:opacity-60"
                 >
-                  <span
-                    className="material-symbols-outlined text-[16px]"
-                    aria-hidden="true"
-                  >
-                    notifications_active
-                  </span>
-                  <span>تذكير</span>
+                  {exportingExcel ? (
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border-2 border-success-text/30 border-t-success-text animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span
+                      className="material-symbols-outlined text-[16px]"
+                      aria-hidden="true"
+                    >
+                      table_view
+                    </span>
+                  )}
+                  <span>تصدير الفاتورة (Excel)</span>
                 </motion.button>
 
                 <motion.button
@@ -595,7 +615,7 @@ export function Orders() {
                   >
                     print
                   </span>
-                  <span>طباعة</span>
+                  <span>طباعة الفاتورة</span>
                 </motion.button>
 
                 {selectedOrder.status === "pending" && (

@@ -1,4 +1,4 @@
-export type ProductCategory = "عطور" | "أزياء" | "هدايا المنزل" | "إكسسوارات";
+export type ProductCategory = string;
 
 export interface Product {
   id: string;
