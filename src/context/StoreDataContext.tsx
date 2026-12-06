@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { supabase } from "../lib/supabase";
+import { useAuth } from "../components/AuthContext";
 import {
   computeCityBreakdown,
   computeFinancialMetrics,
@@ -123,6 +124,10 @@ function extractCity(address: string | null | undefined): string {
 }
 
 export function StoreDataProvider({ children }: { children: ReactNode }) {
+  const { session, user, loading: authLoading } = useAuth();
+  const userId = user?.id ?? null;
+  const isAuthenticated = Boolean(session && userId);
+
   const [storeId, setStoreId] = useState<string | null>(null);
   const [lowStockThreshold, setLowStockThreshold] = useState<number>(5);
   const [products, setProducts] = useState<Product[]>([]);
@@ -131,7 +136,22 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const resetStoreState = useCallback(() => {
+    setStoreId(null);
+    setLowStockThreshold(5);
+    setProducts([]);
+    setOrders([]);
+    setConversations([]);
+    setError(null);
+    setLoading(false);
+  }, []);
+
   const loadAllFromSupabase = useCallback(async () => {
+    if (!isAuthenticated) {
+      resetStoreState();
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -145,7 +165,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         supabase
           .from("products")
           .select(
-            "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, created_at"
+            "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, created_at, product_images ( image_path, is_primary )"
           )
           .order("created_at", { ascending: false }),
         supabase
@@ -207,24 +227,45 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       }
 
       // 1. Map live products
-      const mappedProducts: Product[] = (productsRes.data ?? []).map((row) => ({
-        id: String(row.id),
-        name: String(row.name ?? ""),
-        subtitle: row.description ? String(row.description) : "",
-        category: "عطور" as ProductCategory,
-        price: Number(row.price ?? 0),
-        costPrice: Number(row.cost_price ?? 0),
-        competitorPrice:
-          row.competitor_price !== null && row.competitor_price !== undefined
-            ? Number(row.competitor_price)
+      const mappedProducts: Product[] = (productsRes.data ?? []).map((row) => {
+        const rawImgs = Array.isArray(row.product_images)
+          ? (row.product_images as Array<{
+              image_path?: string | null;
+              is_primary?: boolean | null;
+            }>)
+          : [];
+        const primaryImg =
+          rawImgs.find((img) => img.is_primary && img.image_path) ??
+          rawImgs.find((img) => img.image_path);
+        const rawImagePath = primaryImg?.image_path
+          ? String(primaryImg.image_path).trim()
+          : "";
+        const resolvedImageUrl =
+          rawImagePath && /^(https?:\/\/|\/)/i.test(rawImagePath)
+            ? rawImagePath
+            : "";
+
+        return {
+          id: String(row.id),
+          name: String(row.name ?? ""),
+          subtitle: row.description ? String(row.description) : "",
+          category: "عطور" as ProductCategory,
+          price: Number(row.price ?? 0),
+          costPrice: Number(row.cost_price ?? 0),
+          competitorPrice:
+            row.competitor_price !== null && row.competitor_price !== undefined
+              ? Number(row.competitor_price)
+              : null,
+          competitorName: row.competitor_name
+            ? String(row.competitor_name)
             : null,
-        competitorName: row.competitor_name ? String(row.competitor_name) : null,
-        stockQuantity: Number(row.stock_quantity ?? 0),
-        lowStockThreshold: resolvedThreshold,
-        botActive: Boolean(row.is_active ?? true),
-        imageUrl: "",
-        createdAt: String(row.created_at ?? new Date().toISOString()),
-      }));
+          stockQuantity: Number(row.stock_quantity ?? 0),
+          lowStockThreshold: resolvedThreshold,
+          botActive: Boolean(row.is_active ?? true),
+          imageUrl: resolvedImageUrl,
+          createdAt: String(row.created_at ?? new Date().toISOString()),
+        };
+      });
 
       // 2. Map live orders
       const mappedOrders: Order[] = (ordersRes.data ?? []).map((row) => {
@@ -343,6 +384,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       setProducts(mappedProducts);
       setOrders(mappedOrders);
       setConversations(mappedConversations);
+      setError(null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -355,11 +397,22 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAuthenticated, resetStoreState]);
 
   useEffect(() => {
+    if (authLoading) {
+      setLoading(true);
+      setError(null);
+      return;
+    }
+
+    if (!isAuthenticated || !userId) {
+      resetStoreState();
+      return;
+    }
+
     void loadAllFromSupabase();
-  }, [loadAllFromSupabase]);
+  }, [authLoading, isAuthenticated, userId, loadAllFromSupabase, resetStoreState]);
 
   const addProduct = useCallback(
     async (draft: ProductDraft) => {

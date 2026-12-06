@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
+import { useAuth } from "../components/AuthContext";
 import { useStoreData } from "../context/StoreDataContext";
 import { usePwaInstall } from "../hooks/usePwaInstall";
 import { getOrderTotals } from "../utils/analytics";
 import {
-  buildSnapshotSummary,
-  fetchFinancialSnapshot,
   fetchTodayInsight,
   invokeAdvisor,
 } from "../services/advisorService";
@@ -24,6 +23,28 @@ interface DailyExecutiveReportState {
   isFromSavedInsight: boolean;
 }
 
+type TopProductPeriod = "today" | "week" | "month";
+
+const TOP_PRODUCT_TABS: Array<{ id: TopProductPeriod; label: string }> = [
+  { id: "today", label: "اليوم" },
+  { id: "week", label: "هذا الأسبوع" },
+  { id: "month", label: "هذا الشهر" },
+];
+
+function getAmmanDateIso(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Amman",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function getAmmanDateIsoDaysAgo(daysAgo: number): string {
+  const shifted = new Date(Date.now() - daysAgo * 86_400_000);
+  return getAmmanDateIso(shifted);
+}
+
 function formatArabicReportText(raw: string | null | undefined): string {
   if (!raw) return "";
   return raw
@@ -36,71 +57,49 @@ function formatArabicReportText(raw: string | null | undefined): string {
     .replace(/\bROAS\b/g, "عائد الإعلان")
     .replace(/\bCOGS\b/g, "تكلفة البضاعة")
     .replace(/\bSKU\b/g, "المنتج")
+    .replace(/\bDM\b/g, "الرسائل")
     .replace(/اللقطة المالية/g, "أرقام المتجر")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 export function Dashboard() {
-  const { storeId, orders, products, metrics, weeklySeries, error } =
-    useStoreData();
+  const { session, loading: authLoading } = useAuth();
+  const {
+    storeId,
+    orders,
+    products,
+    conversations,
+    metrics,
+    weeklySeries,
+    loading: storeLoading,
+    error,
+  } = useStoreData();
   const { isInstalled, promptInstall } = usePwaInstall();
   const reduced = useReducedMotion();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(5);
+  const [topPeriod, setTopPeriod] = useState<TopProductPeriod>("week");
   const [report, setReport] = useState<DailyExecutiveReportState | null>(null);
   const [insightNotice, setInsightNotice] = useState<string | null>(null);
   const [refreshingReport, setRefreshingReport] = useState(false);
+  const [autoRefreshingDaily, setAutoRefreshingDaily] = useState(false);
 
-  const loadExecutiveReport = useCallback(
-    async (forceRefresh = false) => {
-      if (!storeId) return;
-      setRefreshingReport(true);
+  // Guarantees automatic daily refresh fires at most once per (storeId, Asia/Amman day)
+  const autoRefreshGuardRef = useRef<string | null>(null);
+
+  const runDailyBriefGeneration = useCallback(
+    async (isAutoTrigger: boolean) => {
+      if (!storeId || !session) return;
+      if (isAutoTrigger) {
+        setAutoRefreshingDaily(true);
+      } else {
+        setRefreshingReport(true);
+      }
       setInsightNotice(null);
+
       try {
-        if (!forceRefresh) {
-          const cached = await fetchTodayInsight(storeId);
-          if (
-            cached &&
-            (cached.financial_tip || cached.marketing_tip || cached.alert_tip)
-          ) {
-            const fallbackFromSnapshot = cached.snapshot
-              ? buildSnapshotSummary(cached.snapshot)
-              : null;
-
-            setReport({
-              financialSummary: formatArabicReportText(
-                cached.financial_tip || fallbackFromSnapshot?.financial_tip
-              ),
-              marketingSummary: formatArabicReportText(
-                cached.marketing_tip || fallbackFromSnapshot?.marketing_tip
-              ),
-              alertsSummary: formatArabicReportText(
-                cached.alert_tip ||
-                  fallbackFromSnapshot?.alert_tip ||
-                  "لا توجد تنبيهات مخزون حرجة مسجّلة حالياً."
-              ),
-              reportDate: cached.insight_date,
-              isFromSavedInsight: true,
-            });
-            return;
-          }
-
-          const snapshot = await fetchFinancialSnapshot(storeId);
-          const summary = buildSnapshotSummary(snapshot);
-          setReport({
-            financialSummary: formatArabicReportText(summary.financial_tip),
-            marketingSummary: formatArabicReportText(summary.marketing_tip),
-            alertsSummary: formatArabicReportText(
-              summary.alert_tip || "لا توجد تنبيهات مخزون حرجة مسجّلة حالياً."
-            ),
-            reportDate: new Date().toISOString().slice(0, 10),
-            isFromSavedInsight: false,
-          });
-          return;
-        }
-
         const res = await invokeAdvisor({ mode: "daily_advice" });
         if (res.insight) {
           setReport({
@@ -108,60 +107,136 @@ export function Dashboard() {
             marketingSummary: formatArabicReportText(res.insight.marketing_tip),
             alertsSummary: formatArabicReportText(
               res.insight.alert_tip ||
-                "لا توجد تنبيهات مخزون حرجة مسجّلة حالياً."
+                "لا توجد تنبيهات شاذة مسجّلة في أرقام اليوم."
             ),
-            reportDate:
-              res.insight.insight_date || new Date().toISOString().slice(0, 10),
+            reportDate: res.insight.insight_date || getAmmanDateIso(),
             isFromSavedInsight: true,
           });
         }
-        if (res.isConfigNotice && res.errorMessage) {
+        if (res.isConfigNotice && res.errorMessage && !isAutoTrigger) {
           setInsightNotice(res.errorMessage);
         }
       } catch {
-        setInsightNotice("تعذّر تحديث التقرير حالياً. يرجى المحاولة لاحقاً.");
+        if (!isAutoTrigger) {
+          setInsightNotice("تعذّر تحديث التقرير حالياً. يرجى المحاولة لاحقاً.");
+        }
       } finally {
-        setRefreshingReport(false);
+        if (isAutoTrigger) {
+          setAutoRefreshingDaily(false);
+        } else {
+          setRefreshingReport(false);
+        }
       }
     },
-    [storeId]
+    [session, storeId]
   );
 
   useEffect(() => {
-    void loadExecutiveReport(false);
-  }, [loadExecutiveReport]);
+    if (authLoading || storeLoading || !session || !storeId) return;
+
+    let active = true;
+    const todayAmman = getAmmanDateIso();
+
+    async function hydrateAndCheckDailyFreshness() {
+      if (!storeId) return;
+      try {
+        const cached = await fetchTodayInsight(storeId);
+        if (!active) return;
+
+        if (
+          cached &&
+          (cached.financial_tip || cached.marketing_tip || cached.alert_tip)
+        ) {
+          setReport({
+            financialSummary: formatArabicReportText(cached.financial_tip),
+            marketingSummary: formatArabicReportText(cached.marketing_tip),
+            alertsSummary: formatArabicReportText(
+              cached.alert_tip || "لا توجد تنبيهات شاذة مسجّلة."
+            ),
+            reportDate: cached.insight_date,
+            isFromSavedInsight: true,
+          });
+        }
+
+        const isUpToDate = Boolean(
+          cached?.insight_date && cached.insight_date >= todayAmman
+        );
+        const guardKey = `${storeId}:${todayAmman}`;
+
+        if (!isUpToDate && autoRefreshGuardRef.current !== guardKey) {
+          autoRefreshGuardRef.current = guardKey;
+          await runDailyBriefGeneration(true);
+        }
+      } catch {
+        // Fallback factual brief from live store state remains visible
+      }
+    }
+
+    void hydrateAndCheckDailyFreshness();
+
+    return () => {
+      active = false;
+    };
+  }, [authLoading, storeLoading, session, storeId, runDailyBriefGeneration]);
 
   const effectiveReport = useMemo<DailyExecutiveReportState>(() => {
     if (report) return report;
 
-    const lowStockProduct = products.find(
-      (p) => p.stockQuantity <= p.lowStockThreshold
+    const todayAmman = getAmmanDateIso();
+    const totalFrozenCash = products.reduce(
+      (sum, p) => sum + p.costPrice * p.stockQuantity,
+      0
     );
+    const criticalLowStock = products.filter((p) => p.stockQuantity <= 2);
+    const missingCostProducts = products.filter((p) => p.costPrice <= 0);
+    const cancelledOrders = orders.filter((o) => o.status === "cancelled");
+    const customerMessagesCount = conversations.reduce(
+      (sum, c) =>
+        sum + c.messages.filter((m) => m.sender === "customer").length,
+      0
+    );
+
     return {
       financialSummary:
-        metrics.totalRevenue > 0
-          ? `إجمالي المبيعات المسجّلة ${metrics.totalRevenue.toFixed(2)} د.أ بصافي ربح ${metrics.netProfit.toFixed(2)} د.أ وهامش ${metrics.profitMarginPct}%.`
-          : "جاري تحميل الملخص المالي المباشر من أرقام متجرك...",
+        products.length > 0
+          ? `إجمالي قيمة المخزون بسعر الشراء ${totalFrozenCash.toFixed(2)} د.أ عبر ${products.length} منتجات، بصافي ربح مسجّل ${metrics.netProfit.toFixed(2)} د.أ.${
+              criticalLowStock.length > 0
+                ? ` يوجد ${criticalLowStock.length} منتج بمخزون حرج (قطعتان أو أقل): ${criticalLowStock
+                    .map((p) => `${p.name} (${p.stockQuantity})`)
+                    .join("، ")}.`
+                : ""
+            }`
+          : "جاري قراءة أرقام الكاش والمخزون من قاعدة البيانات...",
       marketingSummary:
-        metrics.confirmedOrdersCount > 0
-          ? `لديك ${metrics.confirmedOrdersCount} طلبات مؤكدة عبر رسائل إنستغرام بمتوسط قيمة طلب ${metrics.avgOrderValue.toFixed(2)} د.أ.`
-          : "تابع رسائل إنستغرام المباشرة واضغط «تحديث التقرير» لتوليد توصيات تسويقية مخصصة.",
-      alertsSummary: lowStockProduct
-        ? `تنبيه مخزون: المنتج «${lowStockProduct.name}» تبقّى منه ${lowStockProduct.stockQuantity} قطعة فقط.`
-        : metrics.pendingOrdersCount > 0
-          ? `يوجد ${metrics.pendingOrdersCount} طلبات بانتظار التأكيد حالياً.`
-          : "مؤشرات المخزون والطلبات مستقرة حالياً.",
-      reportDate: new Date().toISOString().slice(0, 10),
+        customerMessagesCount > 0 || orders.length > 0
+          ? `تم تسجيل ${customerMessagesCount} رسالة واردة من زبائن إنستغرام عبر ${conversations.length} محادثة، مع ${metrics.confirmedOrdersCount} طلبات مؤكدة من أصل ${orders.length} طلب.`
+          : "لا توجد رسائل زبائن مسجّلة حتى الآن.",
+      alertsSummary:
+        cancelledOrders.length > 0 || missingCostProducts.length > 0
+          ? [
+              cancelledOrders.length > 0
+                ? `عدد الطلبات الملغاة المسجّلة ${cancelledOrders.length} طلبات.`
+                : "",
+              missingCostProducts.length > 0
+                ? `يوجد ${missingCostProducts.length} منتج بسعر شراء 0 د.أ (${missingCostProducts
+                    .map((p) => p.name)
+                    .join("، ")}).`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : "لا توجد أرقام شاذة أو طلبات ملغاة مسجّلة حالياً.",
+      reportDate: todayAmman,
       isFromSavedInsight: false,
     };
-  }, [metrics, products, report]);
+  }, [conversations, metrics, orders, products, report]);
 
   const reportSections = useMemo(
     () => [
       {
         id: "financial",
-        label: "الملخص المالي",
-        badge: "الربحية والتكاليف",
+        label: "وضع الكاش والمخزون",
+        badge: "الربحية والمخزون",
         icon: "account_balance_wallet",
         body: effectiveReport.financialSummary,
         borderClass: "border-success/25",
@@ -171,9 +246,9 @@ export function Dashboard() {
       },
       {
         id: "marketing",
-        label: "الملخص التسويقي",
-        badge: "المبيعات والطلبات",
-        icon: "campaign",
+        label: "نبض زبائن إنستغرام",
+        badge: "رسائل الزبائن",
+        icon: "mark_chat_unread",
         body: effectiveReport.marketingSummary,
         borderClass: "border-orb-indigo/25",
         iconBgClass: "bg-orb-purple/15 text-orb-indigo",
@@ -182,14 +257,14 @@ export function Dashboard() {
       },
       {
         id: "alerts",
-        label: "أهم التنبيهات",
-        badge: "المخزون والتسعير",
-        icon: "notifications_active",
+        label: "تنبيهات وأرقام خطرة",
+        badge: "مؤشرات حرجة",
+        icon: "warning",
         body: effectiveReport.alertsSummary,
-        borderClass: "border-amber/35",
-        iconBgClass: "bg-amber/15 text-warning-text",
-        badgeClass: "bg-amber/15 text-warning-text",
-        accentBarClass: "bg-amber",
+        borderClass: "border-danger/25",
+        iconBgClass: "bg-danger/12 text-danger-text",
+        badgeClass: "bg-danger/12 text-danger-text",
+        accentBarClass: "bg-danger",
       },
     ],
     [effectiveReport]
@@ -199,6 +274,74 @@ export function Dashboard() {
     () => new Map(products.map((p) => [p.id, p])),
     [products]
   );
+
+  const topSellingProduct = useMemo(() => {
+    const todayIso = getAmmanDateIso();
+    const weekStartIso = getAmmanDateIsoDaysAgo(6);
+    const currentMonthPrefix = todayIso.slice(0, 7);
+
+    const stats = new Map<
+      string,
+      {
+        productId: string;
+        name: string;
+        unitsSold: number;
+        revenue: number;
+        imageUrl: string;
+        remainingStock: number | null;
+        lowStockThreshold: number;
+      }
+    >();
+
+    for (const order of orders) {
+      if (order.status === "cancelled") continue;
+      const parsedDate = new Date(order.createdAt);
+      if (Number.isNaN(parsedDate.getTime())) continue;
+      const orderAmmanIso = getAmmanDateIso(parsedDate);
+
+      const inPeriod =
+        topPeriod === "today"
+          ? orderAmmanIso === todayIso
+          : topPeriod === "week"
+            ? orderAmmanIso >= weekStartIso && orderAmmanIso <= todayIso
+            : orderAmmanIso.slice(0, 7) === currentMonthPrefix;
+
+      if (!inPeriod) continue;
+
+      for (const item of order.items) {
+        const key = item.productId || item.productName;
+        const catalogProduct = item.productId
+          ? productMap.get(item.productId)
+          : undefined;
+        const existing = stats.get(key);
+        const qty = Number(item.quantity ?? 0);
+        const lineRevenue = Number(item.unitPrice ?? 0) * qty;
+
+        if (existing) {
+          existing.unitsSold += qty;
+          existing.revenue += lineRevenue;
+        } else {
+          stats.set(key, {
+            productId: item.productId,
+            name: catalogProduct?.name || item.productName || "منتج",
+            unitsSold: qty,
+            revenue: lineRevenue,
+            imageUrl: catalogProduct?.imageUrl || item.imageUrl || "",
+            remainingStock:
+              catalogProduct !== undefined
+                ? catalogProduct.stockQuantity
+                : null,
+            lowStockThreshold: catalogProduct?.lowStockThreshold ?? 5,
+          });
+        }
+      }
+    }
+
+    const sorted = Array.from(stats.values()).sort(
+      (a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue
+    );
+    return sorted[0] ?? null;
+  }, [orders, productMap, topPeriod]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -614,131 +757,323 @@ export function Dashboard() {
         </StaggerCard>
       </StaggerSection>
 
-      {/* ROW 2: Daily Executive Report Summary (Pre-loaded from Supabase daily_insights) */}
-      <StaggerSection className="rounded-lg liquid-glass p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/30 pb-3.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_14px_rgba(139,92,246,0.45)] text-on-primary flex items-center justify-center shrink-0">
-              <span
-                className="material-symbols-outlined text-[20px]"
-                aria-hidden="true"
-              >
-                summarize
+      {/* ROW 2: Daily Factual Executive Brief (8 cols) + Top-Selling Product Widget (4 cols) */}
+      <StaggerSection className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Daily Factual Executive Brief */}
+        <StaggerCard className="lg:col-span-8 rounded-lg liquid-glass p-5 flex flex-col gap-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/30 pb-3.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_14px_rgba(139,92,246,0.45)] text-on-primary flex items-center justify-center shrink-0">
+                <span
+                  className="material-symbols-outlined text-[20px]"
+                  aria-hidden="true"
+                >
+                  summarize
+                </span>
               </span>
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-title text-title-lg text-ink whitespace-normal break-words">
-                  الملخص والتقرير اليومي
-                </h2>
-                {effectiveReport.reportDate && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-surface-container/85 border border-outline/40 px-2.5 py-0.5 font-label text-label-sm text-ink-muted tabular-nums">
-                    <span
-                      className="material-symbols-outlined text-[13px]"
-                      aria-hidden="true"
-                    >
-                      calendar_today
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-title text-title-lg text-ink whitespace-normal break-words">
+                    الملخص والتقرير اليومي
+                  </h2>
+                  {effectiveReport.reportDate && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-surface-container/85 border border-outline/40 px-2.5 py-0.5 font-label text-label-sm text-ink-muted tabular-nums">
+                      <span
+                        className="material-symbols-outlined text-[13px]"
+                        aria-hidden="true"
+                      >
+                        calendar_today
+                      </span>
+                      <span>{effectiveReport.reportDate}</span>
                     </span>
-                    <span>{effectiveReport.reportDate}</span>
-                  </span>
-                )}
+                  )}
+                  {autoRefreshingDaily && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-orb-purple/12 border border-orb-indigo/25 px-2.5 py-0.5 font-label text-label-sm text-orb-indigo">
+                      <span
+                        className="material-symbols-outlined text-[13px] animate-spin"
+                        aria-hidden="true"
+                      >
+                        progress_activity
+                      </span>
+                      <span>جاري تحديث ملخص اليوم...</span>
+                    </span>
+                  )}
+                </div>
+                <p className="font-body text-body-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                  حقائق تشغيلية ومؤشرات مباشرة من قاعدة البيانات ورسائل زبائن
+                  إنستغرام — بدون نصائح عامة.
+                </p>
               </div>
-              <p className="font-body text-body-sm text-ink-muted whitespace-normal break-words leading-relaxed">
-                ملخص تنفيذي يومي جاهز لمتجرك يجمع الوضع المالي، الأداء التسويقي،
-                وأهم التنبيهات من بياناتك الحقيقية.
-              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <motion.button
+                type="button"
+                whileTap={reduced ? undefined : { scale: 0.96 }}
+                disabled={refreshingReport || autoRefreshingDaily}
+                onClick={() => void runDailyBriefGeneration(false)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary text-on-primary px-4 py-2 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors disabled:opacity-60"
+              >
+                <span
+                  className={`material-symbols-outlined text-[16px] ${
+                    refreshingReport ? "animate-spin" : ""
+                  }`}
+                  aria-hidden="true"
+                >
+                  {refreshingReport ? "progress_activity" : "refresh"}
+                </span>
+                <span>
+                  {refreshingReport ? "جاري التحديث..." : "تحديث التقرير"}
+                </span>
+              </motion.button>
+
+              <Link
+                to="/advisor"
+                className="inline-flex items-center gap-1.5 rounded-full bg-surface-container/85 border border-surface-container px-4 py-2 font-label text-label-md text-ink hover:bg-surface-container transition-colors"
+              >
+                <span
+                  className="material-symbols-outlined text-[16px]"
+                  aria-hidden="true"
+                >
+                  forum
+                </span>
+                <span>اسأل المستشار</span>
+              </Link>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <motion.button
-              type="button"
-              whileTap={reduced ? undefined : { scale: 0.96 }}
-              disabled={refreshingReport}
-              onClick={() => void loadExecutiveReport(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary text-on-primary px-4 py-2 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors disabled:opacity-60"
-            >
-              <span
-                className={`material-symbols-outlined text-[16px] ${
-                  refreshingReport ? "animate-spin" : ""
-                }`}
-                aria-hidden="true"
+          {insightNotice && (
+            <p className="rounded-md bg-amber/15 border border-amber/30 px-3.5 py-2.5 font-body text-body-sm text-warning-text whitespace-normal break-words leading-relaxed">
+              {insightNotice}
+            </p>
+          )}
+
+          <div className="flex flex-col gap-3 flex-1 justify-between">
+            {reportSections.map((section, idx) => (
+              <motion.section
+                key={section.id}
+                initial={reduced ? undefined : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.25,
+                  delay: idx * 0.05,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className={`relative rounded-lg bg-surface-container/80 backdrop-blur-md border ${section.borderClass} px-4 py-3.5 shadow-sm overflow-hidden min-w-0`}
               >
-                {refreshingReport ? "progress_activity" : "refresh"}
-              </span>
-              <span>
-                {refreshingReport ? "جاري التحديث..." : "تحديث التقرير"}
-              </span>
-            </motion.button>
-
-            <Link
-              to="/advisor"
-              className="inline-flex items-center gap-1.5 rounded-full bg-surface-container/85 border border-surface-container px-4 py-2 font-label text-label-md text-ink hover:bg-surface-container transition-colors"
-            >
-              <span
-                className="material-symbols-outlined text-[16px]"
-                aria-hidden="true"
-              >
-                forum
-              </span>
-              <span>اسأل المستشار</span>
-            </Link>
-          </div>
-        </div>
-
-        {insightNotice && (
-          <p className="rounded-md bg-amber/15 border border-amber/30 px-3.5 py-2.5 font-body text-body-sm text-warning-text whitespace-normal break-words leading-relaxed">
-            {insightNotice}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-3">
-          {reportSections.map((section, idx) => (
-            <motion.section
-              key={section.id}
-              initial={reduced ? undefined : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.25,
-                delay: idx * 0.05,
-                ease: [0.16, 1, 0.3, 1],
-              }}
-              className={`relative rounded-lg bg-surface-container/80 backdrop-blur-md border ${section.borderClass} px-4 py-3.5 shadow-sm overflow-hidden min-w-0`}
-            >
-              <span
-                className={`absolute top-0 bottom-0 right-0 w-1 ${section.accentBarClass}`}
-                aria-hidden="true"
-              />
-              <div className="flex items-start gap-3 pr-2 min-w-0">
                 <span
-                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${section.iconBgClass}`}
-                >
+                  className={`absolute top-0 bottom-0 right-0 w-1 ${section.accentBarClass}`}
+                  aria-hidden="true"
+                />
+                <div className="flex items-start gap-3 pr-2 min-w-0">
                   <span
-                    className="material-symbols-outlined text-[18px]"
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${section.iconBgClass}`}
+                  >
+                    <span
+                      className="material-symbols-outlined text-[18px]"
+                      aria-hidden="true"
+                    >
+                      {section.icon}
+                    </span>
+                  </span>
+                  <div className="flex-1 flex flex-col gap-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-snug">
+                        {section.label}
+                      </h3>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${section.badgeClass}`}
+                      >
+                        {section.badge}
+                      </span>
+                    </div>
+                    <p className="font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed tabular-nums">
+                      {section.body}
+                    </p>
+                  </div>
+                </div>
+              </motion.section>
+            ))}
+          </div>
+        </StaggerCard>
+
+        {/* Standalone Top-Selling Product Widget */}
+        <StaggerCard className="lg:col-span-4 rounded-lg liquid-glass p-5 flex flex-col justify-between gap-4 min-w-0 overflow-hidden">
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-full bg-emerald-start/15 text-success-text flex items-center justify-center shrink-0">
+                  <span
+                    className="material-symbols-outlined text-[19px]"
                     aria-hidden="true"
                   >
-                    {section.icon}
+                    workspace_premium
                   </span>
                 </span>
-                <div className="flex-1 flex flex-col gap-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-snug">
-                      {section.label}
-                    </h3>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${section.badgeClass}`}
-                    >
-                      {section.badge}
-                    </span>
-                  </div>
-                  <p className="font-body text-body-sm text-ink whitespace-normal break-words leading-relaxed tabular-nums">
-                    {section.body}
+                <div className="min-w-0">
+                  <h2 className="font-title text-title-lg text-ink whitespace-normal break-words">
+                    أكثر منتج مبيعاً
+                  </h2>
+                  <p className="font-body text-label-sm text-ink-muted">
+                    من الطلبات غير الملغاة بتوقيت عمّان
                   </p>
                 </div>
               </div>
-            </motion.section>
-          ))}
-        </div>
+            </div>
+
+            {/* Period Switcher Pill Tabs */}
+            <div
+              role="tablist"
+              aria-label="فترة أكثر منتج مبيعاً"
+              className="grid grid-cols-3 gap-1 rounded-full bg-surface-container/80 border border-outline/30 p-1"
+            >
+              {TOP_PRODUCT_TABS.map((tab) => {
+                const active = topPeriod === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setTopPeriod(tab.id)}
+                    className={`rounded-full px-2.5 py-1.5 font-label text-label-sm transition-all ${
+                      active
+                        ? "bg-primary text-on-primary shadow-sm"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {topSellingProduct ? (
+            <motion.div
+              key={`${topPeriod}-${topSellingProduct.productId || topSellingProduct.name}`}
+              initial={reduced ? undefined : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22 }}
+              className="flex flex-col justify-between gap-4 flex-1"
+            >
+              <div className="rounded-lg bg-surface-container/80 border border-outline/30 p-4 flex flex-col gap-3 min-w-0">
+                <div className="flex items-start gap-3 min-w-0">
+                  {topSellingProduct.imageUrl ? (
+                    <img
+                      src={topSellingProduct.imageUrl}
+                      alt={topSellingProduct.name}
+                      className="w-12 h-12 rounded-md object-cover border border-outline/30 shrink-0 bg-surface"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <span className="w-12 h-12 rounded-md bg-gradient-to-br from-emerald-start/20 to-sky/20 border border-outline/25 text-ink flex items-center justify-center shrink-0">
+                      <span
+                        className="material-symbols-outlined text-[22px]"
+                        aria-hidden="true"
+                      >
+                        inventory_2
+                      </span>
+                    </span>
+                  )}
+
+                  <div className="min-w-0 flex-1 flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-success-text">
+                      المركز الأول في المبيعات
+                    </span>
+                    <h3 className="font-title text-title-md text-ink whitespace-normal break-words leading-snug">
+                      {topSellingProduct.name}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-outline/20">
+                  <div className="rounded-md bg-surface/80 border border-outline/20 p-3 flex flex-col gap-0.5">
+                    <span className="font-label text-label-sm text-ink-muted">
+                      القطع المباعة
+                    </span>
+                    <span className="font-headline text-title-lg text-ink tabular-nums">
+                      {topSellingProduct.unitsSold} قطعة
+                    </span>
+                  </div>
+
+                  <div className="rounded-md bg-surface/80 border border-outline/20 p-3 flex flex-col gap-0.5">
+                    <span className="font-label text-label-sm text-ink-muted">
+                      إجمالي الإيرادات
+                    </span>
+                    <span className="font-headline text-title-lg text-success-text tabular-nums">
+                      {topSellingProduct.revenue.toFixed(2)} د.أ
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/20">
+                {topSellingProduct.remainingStock !== null ? (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-label text-label-sm tabular-nums ${
+                      topSellingProduct.remainingStock <= 2
+                        ? "bg-danger/12 text-danger-text"
+                        : topSellingProduct.remainingStock <=
+                            topSellingProduct.lowStockThreshold
+                          ? "bg-amber/15 text-warning-text"
+                          : "bg-success/15 text-success-text"
+                    }`}
+                  >
+                    <span
+                      className="material-symbols-outlined text-[14px]"
+                      aria-hidden="true"
+                    >
+                      inventory
+                    </span>
+                    <span>
+                      المخزون المتبقي: {topSellingProduct.remainingStock} قطعة
+                    </span>
+                  </span>
+                ) : (
+                  <span className="font-label text-label-sm text-ink-muted">
+                    المخزون غير محدد
+                  </span>
+                )}
+
+                <Link
+                  to="/products"
+                  className="inline-flex items-center gap-1 font-label text-label-sm text-ink-muted hover:text-ink transition-colors"
+                >
+                  <span>إدارة المنتجات</span>
+                  <span
+                    className="material-symbols-outlined text-[14px]"
+                    aria-hidden="true"
+                  >
+                    arrow_back
+                  </span>
+                </Link>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`empty-${topPeriod}`}
+              initial={reduced ? undefined : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+              className="flex-1 rounded-lg bg-surface-container/60 border border-dashed border-outline/40 p-6 flex flex-col items-center justify-center text-center gap-2.5 min-h-[190px]"
+            >
+              <span className="w-11 h-11 rounded-full bg-surface-variant/70 text-ink-muted flex items-center justify-center">
+                <span
+                  className="material-symbols-outlined text-[22px]"
+                  aria-hidden="true"
+                >
+                  shopping_cart_off
+                </span>
+              </span>
+              <p className="font-body text-body-sm text-ink-muted whitespace-normal break-words leading-relaxed">
+                لا توجد مبيعات مسجلة في هذه الفترة بعد
+              </p>
+            </motion.div>
+          )}
+        </StaggerCard>
       </StaggerSection>
 
       {/* ROW 3: Full-Width Recent Orders Table */}
