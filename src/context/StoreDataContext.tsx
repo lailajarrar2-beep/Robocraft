@@ -49,6 +49,11 @@ export interface ManualOrderDraft {
   quantity: number;
 }
 
+export interface ActionResult {
+  ok: boolean;
+  error?: string;
+}
+
 interface StoreDataContextValue {
   storeId: string | null;
   products: Product[];
@@ -67,15 +72,18 @@ interface StoreDataContextValue {
   updateProduct: (id: string, patch: Partial<Product>) => Promise<void>;
   adjustStock: (id: string, delta: number) => Promise<void>;
   toggleProductBot: (id: string) => Promise<void>;
-  confirmOrder: (orderId: string) => Promise<void>;
+  confirmOrder: (orderId: string) => Promise<ActionResult>;
   cancelOrder: (orderId: string) => Promise<void>;
   createManualOrder: (draft: ManualOrderDraft) => void;
   createOrderFromConversation: (conversationId: string) => Order | null;
   toggleConversationMode: (
     conversationId: string,
     mode: ConversationMode
-  ) => Promise<void>;
-  sendManualMessage: (conversationId: string, body: string) => Promise<void>;
+  ) => Promise<ActionResult>;
+  sendManualMessage: (
+    conversationId: string,
+    body: string
+  ) => Promise<ActionResult>;
 }
 
 const StoreDataContext = createContext<StoreDataContextValue | undefined>(
@@ -123,6 +131,141 @@ function extractCity(address: string | null | undefined): string {
   return parts[0]?.trim() || "غير محدد";
 }
 
+function sanitizeImageUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed || /^data:/i.test(trimmed) || trimmed.length > 2048) {
+    return null;
+  }
+  if (/^(https?:\/\/|\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+const AVATAR_TONES: Conversation["avatarTone"][] = [
+  "emerald",
+  "sky",
+  "coral",
+  "amber",
+];
+
+function sortConversationsByRecent(list: Conversation[]): Conversation[] {
+  return [...list].sort((a, b) =>
+    (b.lastMessageAt || "").localeCompare(a.lastMessageAt || "")
+  );
+}
+
+interface RawConversationRow {
+  id: unknown;
+  customer_id?: unknown;
+  mode?: unknown;
+  status?: unknown;
+  last_message_at?: unknown;
+  created_at?: unknown;
+  customers?:
+    | {
+        id?: string | null;
+        name?: string | null;
+        external_id?: string | null;
+        phone?: string | null;
+        address?: string | null;
+      }
+    | Array<{
+        id?: string | null;
+        name?: string | null;
+        external_id?: string | null;
+        phone?: string | null;
+        address?: string | null;
+      }>
+    | null;
+  messages?: Array<{
+    id?: unknown;
+    sender?: unknown;
+    body?: unknown;
+    created_at?: unknown;
+  }> | null;
+}
+
+function mapConversationRow(
+  row: RawConversationRow,
+  idx: number
+): Conversation {
+  const customer = Array.isArray(row.customers)
+    ? row.customers[0]
+    : row.customers;
+
+  const rawMsgs = Array.isArray(row.messages) ? row.messages : [];
+  const sortedMsgs = [...rawMsgs].sort((a, b) =>
+    String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""))
+  );
+
+  const messages = sortedMsgs.map((m) => ({
+    id: String(m.id),
+    sender: (m.sender as "customer" | "ai" | "human") ?? "customer",
+    body: m.body ? String(m.body) : "",
+    timestamp: formatArabicTime(String(m.created_at ?? "")),
+  }));
+
+  const lastMsg = messages[messages.length - 1];
+  const customerName = customer?.name ? String(customer.name) : "عميل إنستغرام";
+  const address = customer?.address ? String(customer.address) : "";
+  const recipientIgsid = customer?.external_id
+    ? String(customer.external_id).trim()
+    : "";
+  const lastMessageAt = String(
+    row.last_message_at ??
+      sortedMsgs[sortedMsgs.length - 1]?.created_at ??
+      row.created_at ??
+      ""
+  );
+
+  return {
+    id: String(row.id),
+    customerId: String(row.customer_id ?? customer?.id ?? ""),
+    customerName,
+    recipientIgsid,
+    instagramHandle: recipientIgsid ? `@${recipientIgsid}` : "@instagram",
+    customerPhone: customer?.phone ? String(customer.phone) : "—",
+    customerCity: extractCity(address),
+    customerAddress: address || "—",
+    avatarLetter: customerName.charAt(0) || "ع",
+    avatarTone: AVATAR_TONES[idx % AVATAR_TONES.length],
+    lastMessage: lastMsg?.body || "لا توجد رسائل بعد",
+    lastTime: lastMessageAt ? formatArabicTime(lastMessageAt) : "—",
+    lastMessageAt,
+    mode: (row.mode as ConversationMode) === "human" ? "human" : "ai",
+    unread: false,
+    messages,
+    extractedCart: [],
+    deliveryFee: 0,
+  };
+}
+
+function mapSendDmErrorToArabic(code?: string, metaMessage?: string): string {
+  switch (code) {
+    case "INSTAGRAM_TOKEN_REVOKED":
+      return "انتهت صلاحية ربط حساب إنستغرام. يرجى إعادة الربط من الإعدادات.";
+    case "STORE_TOKEN_NOT_FOUND":
+      return "حساب إنستغرام غير مربوط بهذا المتجر حالياً.";
+    case "RECIPIENT_NOT_FOUND_IN_STORE":
+    case "CONVERSATION_NOT_FOUND_IN_STORE":
+      return "تعذّر العثور على بيانات العميل أو المحادثة في المتجر.";
+    case "UNAUTHORIZED":
+    case "FORBIDDEN":
+    case "FORBIDDEN_STORE_ACCESS":
+      return "انتهت جلستك أو لا تملك صلاحية الإرسال. يرجى تسجيل الدخول مجدداً.";
+    case "META_NETWORK_ERROR":
+      return "تعذّر الاتصال بخوادم إنستغرام. يرجى المحاولة مرة أخرى.";
+    case "INSTAGRAM_API_ERROR":
+      return metaMessage
+        ? `رفض إنستغرام إرسال الرسالة: ${metaMessage}`
+        : "تعذّر إرسال الرسالة عبر إنستغرام (قد تكون نافذة الـ 24 ساعة منتهية).";
+    default:
+      return "تعذّر إرسال الرد عبر إنستغرام. حاول مرة أخرى.";
+  }
+}
+
 export function StoreDataProvider({ children }: { children: ReactNode }) {
   const { session, user, loading: authLoading } = useAuth();
   const userId = user?.id ?? null;
@@ -165,7 +308,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         supabase
           .from("products")
           .select(
-            "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, created_at, product_images ( image_path, is_primary )"
+            "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, image_url, created_at, product_images ( image_path, is_primary )"
           )
           .order("created_at", { ascending: false }),
         supabase
@@ -173,6 +316,8 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           .select(
             `
             id,
+            customer_id,
+            conversation_id,
             order_number,
             status,
             total,
@@ -184,7 +329,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
               quantity,
               unit_price,
               unit_cost,
-              products ( name, cost_price )
+              products ( name, cost_price, image_url )
             )
           `
           )
@@ -194,11 +339,12 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           .select(
             `
             id,
+            customer_id,
             mode,
             status,
             last_message_at,
             created_at,
-            customers ( name, external_id, phone, address ),
+            customers ( id, name, external_id, phone, address ),
             messages ( id, sender, body, created_at )
           `
           )
@@ -228,6 +374,9 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
       // 1. Map live products
       const mappedProducts: Product[] = (productsRes.data ?? []).map((row) => {
+        const directImageUrl = sanitizeImageUrl(
+          typeof row.image_url === "string" ? row.image_url : null
+        );
         const rawImgs = Array.isArray(row.product_images)
           ? (row.product_images as Array<{
               image_path?: string | null;
@@ -237,13 +386,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         const primaryImg =
           rawImgs.find((img) => img.is_primary && img.image_path) ??
           rawImgs.find((img) => img.image_path);
-        const rawImagePath = primaryImg?.image_path
-          ? String(primaryImg.image_path).trim()
-          : "";
-        const resolvedImageUrl =
-          rawImagePath && /^(https?:\/\/|\/)/i.test(rawImagePath)
-            ? rawImagePath
-            : "";
+        const fallbackImageUrl = sanitizeImageUrl(
+          primaryImg?.image_path ? String(primaryImg.image_path) : null
+        );
+        const resolvedImageUrl = directImageUrl ?? fallbackImageUrl ?? "";
 
         return {
           id: String(row.id),
@@ -284,6 +430,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
             : (it.products as {
                 name?: string | null;
                 cost_price?: number | null;
+                image_url?: string | null;
               } | null);
           return {
             id: String(it.id),
@@ -295,7 +442,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
               Number(it.unit_cost ?? 0) > 0
                 ? Number(it.unit_cost)
                 : Number(prod?.cost_price ?? 0),
-            imageUrl: "",
+            imageUrl: sanitizeImageUrl(prod?.image_url) ?? "",
           };
         });
 
@@ -305,6 +452,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         return {
           id: String(row.id),
           orderNumber: `ORD-${row.order_number ?? "0"}`,
+          customerId: row.customer_id ? String(row.customer_id) : undefined,
+          conversationId: row.conversation_id
+            ? String(row.conversation_id)
+            : null,
           customerName: customer?.name ? String(customer.name) : "عميل إنستغرام",
           customerPhone: customer?.phone ? String(customer.phone) : "—",
           customerCity: extractCity(address),
@@ -322,63 +473,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       });
 
       // 3. Map live conversations
-      const tones: Conversation["avatarTone"][] = [
-        "emerald",
-        "sky",
-        "coral",
-        "amber",
-      ];
-      const mappedConversations: Conversation[] = (convsRes.data ?? []).map(
-        (row, idx) => {
-          const customer = Array.isArray(row.customers)
-            ? row.customers[0]
-            : (row.customers as {
-                name?: string | null;
-                external_id?: string | null;
-                phone?: string | null;
-                address?: string | null;
-              } | null);
-
-          const rawMsgs = Array.isArray(row.messages) ? row.messages : [];
-          const sortedMsgs = [...rawMsgs].sort((a, b) =>
-            String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""))
-          );
-
-          const messages = sortedMsgs.map((m) => ({
-            id: String(m.id),
-            sender: (m.sender as "customer" | "ai" | "human") ?? "customer",
-            body: m.body ? String(m.body) : "",
-            timestamp: formatArabicTime(String(m.created_at ?? "")),
-          }));
-
-          const lastMsg = messages[messages.length - 1];
-          const customerName = customer?.name
-            ? String(customer.name)
-            : "عميل إنستغرام";
-          const address = customer?.address ? String(customer.address) : "";
-
-          return {
-            id: String(row.id),
-            customerName,
-            instagramHandle: customer?.external_id
-              ? `@${customer.external_id}`
-              : "@instagram",
-            customerPhone: customer?.phone ? String(customer.phone) : "—",
-            customerCity: extractCity(address),
-            customerAddress: address || "—",
-            avatarLetter: customerName.charAt(0) || "ع",
-            avatarTone: tones[idx % tones.length],
-            lastMessage: lastMsg?.body || "لا توجد رسائل بعد",
-            lastTime: row.last_message_at
-              ? formatArabicTime(String(row.last_message_at))
-              : "—",
-            mode: (row.mode as ConversationMode) === "human" ? "human" : "ai",
-            unread: false,
-            messages,
-            extractedCart: [],
-            deliveryFee: 0,
-          };
-        }
+      const mappedConversations: Conversation[] = sortConversationsByRecent(
+        (convsRes.data ?? []).map((row, idx) =>
+          mapConversationRow(row as RawConversationRow, idx)
+        )
       );
 
       setProducts(mappedProducts);
@@ -414,6 +512,176 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     void loadAllFromSupabase();
   }, [authLoading, isAuthenticated, userId, loadAllFromSupabase, resetStoreState]);
 
+  // Helper to fetch a single conversation (with customer + messages) when a new one arrives via Realtime
+  const fetchAndMergeConversation = useCallback(async (conversationId: string) => {
+    const { data, error: fetchErr } = await supabase
+      .from("conversations")
+      .select(
+        `
+        id,
+        customer_id,
+        mode,
+        status,
+        last_message_at,
+        created_at,
+        customers ( id, name, external_id, phone, address ),
+        messages ( id, sender, body, created_at )
+      `
+      )
+      .eq("id", conversationId)
+      .maybeSingle();
+
+    if (fetchErr || !data) return;
+
+    setConversations((prev) => {
+      const existingIdx = prev.findIndex((c) => c.id === conversationId);
+      const mapped = mapConversationRow(
+        data as RawConversationRow,
+        existingIdx >= 0 ? existingIdx : prev.length
+      );
+      if (existingIdx >= 0) {
+        const next = [...prev];
+        next[existingIdx] = mapped;
+        return sortConversationsByRecent(next);
+      }
+      return sortConversationsByRecent([mapped, ...prev]);
+    });
+  }, []);
+
+  // Live Supabase Realtime listener (strictly gated on active authenticated session + storeId)
+  useEffect(() => {
+    if (!isAuthenticated || !storeId) return;
+
+    const channel = supabase
+      .channel(`matjari-inbox-realtime-${storeId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `store_id=eq.${storeId}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            id?: string;
+            conversation_id?: string;
+            sender?: "customer" | "ai" | "human";
+            body?: string | null;
+            created_at?: string;
+          };
+          const msgId = row.id ? String(row.id) : "";
+          const convId = row.conversation_id ? String(row.conversation_id) : "";
+          if (!msgId || !convId) return;
+
+          const createdAt = row.created_at ?? new Date().toISOString();
+          const bodyText = row.body ? String(row.body) : "";
+          const sender: "customer" | "ai" | "human" =
+            row.sender === "ai" || row.sender === "human"
+              ? row.sender
+              : "customer";
+
+          let foundConversation = false;
+          setConversations((prev) => {
+            const exists = prev.some((c) => c.id === convId);
+            if (!exists) {
+              return prev;
+            }
+            foundConversation = true;
+            const updated = prev.map((c) => {
+              if (c.id !== convId) return c;
+              // Deduplicate by message ID so optimistic/saved replies never render twice
+              if (c.messages.some((m) => m.id === msgId)) {
+                return c;
+              }
+              return {
+                ...c,
+                lastMessage: bodyText || c.lastMessage,
+                lastTime: formatArabicTime(createdAt),
+                lastMessageAt: createdAt,
+                unread: sender === "customer" ? true : c.unread,
+                messages: [
+                  ...c.messages,
+                  {
+                    id: msgId,
+                    sender,
+                    body: bodyText,
+                    timestamp: formatArabicTime(createdAt),
+                  },
+                ],
+              };
+            });
+            return sortConversationsByRecent(updated);
+          });
+
+          if (!foundConversation) {
+            void fetchAndMergeConversation(convId);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "conversations",
+          filter: `store_id=eq.${storeId}`,
+        },
+        (payload) => {
+          const row = payload.new as { id?: string };
+          if (row.id) {
+            void fetchAndMergeConversation(String(row.id));
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "conversations",
+          filter: `store_id=eq.${storeId}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            id?: string;
+            mode?: string;
+            last_message_at?: string | null;
+          };
+          const convId = row.id ? String(row.id) : "";
+          if (!convId) return;
+
+          setConversations((prev) => {
+            if (!prev.some((c) => c.id === convId)) return prev;
+            const updated = prev.map((c) => {
+              if (c.id !== convId) return c;
+              const nextMode: ConversationMode =
+                row.mode === "human"
+                  ? "human"
+                  : row.mode === "ai"
+                    ? "ai"
+                    : c.mode;
+              const nextLastAt = row.last_message_at
+                ? String(row.last_message_at)
+                : c.lastMessageAt;
+              return {
+                ...c,
+                mode: nextMode,
+                lastMessageAt: nextLastAt,
+                lastTime: nextLastAt ? formatArabicTime(nextLastAt) : c.lastTime,
+              };
+            });
+            return sortConversationsByRecent(updated);
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [isAuthenticated, storeId, fetchAndMergeConversation]);
+
   const addProduct = useCallback(
     async (draft: ProductDraft) => {
       let resolvedStoreId = storeId;
@@ -429,6 +697,8 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         setError("تعذّر تحديد معرف المتجر لإضافة المنتج.");
         return;
       }
+
+      const cleanImageUrl = sanitizeImageUrl(draft.imageUrl);
 
       const { data, error: insertErr } = await supabase
         .from("products")
@@ -447,9 +717,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           competitor_name: draft.competitorName?.trim() || null,
           stock_quantity: Math.max(0, Math.round(draft.stockQuantity)),
           is_active: draft.botActive,
+          image_url: cleanImageUrl,
         })
         .select(
-          "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, created_at"
+          "id, name, description, price, cost_price, competitor_price, competitor_name, stock_quantity, is_active, image_url, created_at"
         )
         .single();
 
@@ -477,7 +748,9 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           stockQuantity: Number(data.stock_quantity ?? 0),
           lowStockThreshold,
           botActive: Boolean(data.is_active ?? true),
-          imageUrl: "",
+          imageUrl: sanitizeImageUrl(
+            typeof data.image_url === "string" ? data.image_url : null
+          ) ?? "",
           createdAt: String(data.created_at ?? new Date().toISOString()),
         };
         setProducts((prev) => [created, ...prev]);
@@ -502,6 +775,9 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       if (patch.stockQuantity !== undefined)
         dbPatch.stock_quantity = patch.stockQuantity;
       if (patch.botActive !== undefined) dbPatch.is_active = patch.botActive;
+      if (patch.imageUrl !== undefined) {
+        dbPatch.image_url = sanitizeImageUrl(patch.imageUrl);
+      }
 
       const { error: updateErr } = await supabase
         .from("products")
@@ -513,8 +789,13 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const normalizedPatch: Partial<Product> =
+        patch.imageUrl !== undefined
+          ? { ...patch, imageUrl: sanitizeImageUrl(patch.imageUrl) ?? "" }
+          : patch;
+
       setProducts((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
+        prev.map((p) => (p.id === id ? { ...p, ...normalizedPatch } : p))
       );
     },
     []
@@ -566,19 +847,20 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     [products]
   );
 
-  const confirmOrder = useCallback(async (orderId: string) => {
+  const confirmOrder = useCallback(async (orderId: string): Promise<ActionResult> => {
     const { error: rpcErr } = await supabase.rpc("approve_order", {
       p_order_id: orderId,
     });
     if (rpcErr) {
       setError(rpcErr.message);
-      return;
+      return { ok: false, error: rpcErr.message };
     }
     setOrders((prev) =>
       prev.map((o) =>
         o.id === orderId ? { ...o, status: "confirmed" as OrderStatus } : o
       )
     );
+    return { ok: true };
   }, []);
 
   const cancelOrder = useCallback(async (orderId: string) => {
@@ -646,53 +928,147 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleConversationMode = useCallback(
-    async (conversationId: string, mode: ConversationMode) => {
+    async (
+      conversationId: string,
+      mode: ConversationMode
+    ): Promise<ActionResult> => {
+      const previousMode =
+        conversations.find((c) => c.id === conversationId)?.mode ?? "ai";
+
+      // Optimistic UI update
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conversationId ? { ...c, mode } : c))
+      );
+
       const { error: updateErr } = await supabase
         .from("conversations")
         .update({ mode })
         .eq("id", conversationId);
 
       if (updateErr) {
-        setError(updateErr.message);
-        return;
+        // Rollback on failure
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conversationId ? { ...c, mode: previousMode } : c
+          )
+        );
+        return {
+          ok: false,
+          error: "تعذّر تحديث حالة البوت. يرجى المحاولة مرة أخرى.",
+        };
       }
 
-      setConversations((prev) =>
-        prev.map((c) => (c.id === conversationId ? { ...c, mode } : c))
-      );
+      return { ok: true };
     },
-    []
+    [conversations]
   );
 
   const sendManualMessage = useCallback(
-    async (conversationId: string, body: string) => {
+    async (conversationId: string, body: string): Promise<ActionResult> => {
       const trimmed = body.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        return { ok: false, error: "الرجاء كتابة رسالة قبل الإرسال." };
+      }
 
-      const nowIso = new Date().toISOString();
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === conversationId
-            ? {
+      const targetConv = conversations.find((c) => c.id === conversationId);
+      if (!targetConv) {
+        return { ok: false, error: "تعذّر العثور على المحادثة المحددة." };
+      }
+
+      if (!targetConv.recipientIgsid) {
+        return {
+          ok: false,
+          error: "معرف حساب العميل على إنستغرام غير متوفر لهذه المحادثة.",
+        };
+      }
+
+      let resolvedStoreId = storeId;
+      if (!resolvedStoreId) {
+        const { data: rpcStoreId } = await supabase.rpc("get_my_store_id");
+        if (rpcStoreId) {
+          resolvedStoreId = String(rpcStoreId);
+          setStoreId(resolvedStoreId);
+        }
+      }
+
+      if (!resolvedStoreId) {
+        return { ok: false, error: "تعذّر تحديد معرف المتجر لإرسال الرسالة." };
+      }
+
+      const { data, error: invokeErr } = await supabase.functions.invoke<{
+        ok?: boolean;
+        error?: string;
+        meta_message?: string;
+        message_id?: string | null;
+        saved_message_id?: string | null;
+        db_saved?: boolean;
+      }>("instagram-send-dm", {
+        body: {
+          store_id: resolvedStoreId,
+          recipient_igsid: targetConv.recipientIgsid,
+          conversation_id: conversationId,
+          message: trimmed,
+          save_message: true,
+        },
+      });
+
+      if (invokeErr || !data?.ok) {
+        let errCode = data?.error;
+        let metaMessage = data?.meta_message;
+        if (!errCode && invokeErr) {
+          try {
+            const ctx = (invokeErr as { context?: Response }).context;
+            if (ctx && typeof ctx.json === "function") {
+              const parsed = (await ctx.json()) as {
+                error?: string;
+                meta_message?: string;
+              };
+              errCode = parsed?.error;
+              metaMessage = parsed?.meta_message;
+            }
+          } catch {
+            // fallback to generic Arabic message
+          }
+        }
+        return {
+          ok: false,
+          error: mapSendDmErrorToArabic(errCode, metaMessage),
+        };
+      }
+
+      // instagram-send-dm v11 already persists the message into public.messages & updates last_message_at.
+      // Append locally using saved_message_id only if Realtime has not delivered it yet (zero duplicate bubbles).
+      const savedId = data.saved_message_id ?? data.message_id ?? null;
+      if (savedId) {
+        const nowIso = new Date().toISOString();
+        setConversations((prev) =>
+          sortConversationsByRecent(
+            prev.map((c) => {
+              if (c.id !== conversationId) return c;
+              if (c.messages.some((m) => m.id === savedId)) return c;
+              return {
                 ...c,
-                mode: "human",
                 lastMessage: trimmed,
                 lastTime: formatArabicTime(nowIso),
+                lastMessageAt: nowIso,
                 messages: [
                   ...c.messages,
                   {
-                    id: `m-${Date.now()}`,
+                    id: savedId,
                     sender: "human",
                     body: trimmed,
                     timestamp: formatArabicTime(nowIso),
                   },
                 ],
-              }
-            : c
-        )
-      );
+              };
+            })
+          )
+        );
+      }
+
+      return { ok: true };
     },
-    []
+    [conversations, storeId]
   );
 
   const metrics = useMemo(

@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
+import { supabase } from "../lib/supabase";
+import { uploadCompressedProductImage } from "../utils/imageUpload";
 import type { Product, ProductCategory } from "../types";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
@@ -21,6 +23,7 @@ const CATEGORIES: ("الكل" | ProductCategory)[] = [
 
 export function Products() {
   const {
+    storeId,
     products,
     error,
     addProduct,
@@ -38,6 +41,9 @@ export function Products() {
   const [search, setSearch] = useState("");
   const [editingCostId, setEditingCostId] = useState<string | null>(null);
   const [inlineCostVal, setInlineCostVal] = useState("");
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>(
+    {}
+  );
 
   // Inline competitor price edit
   const [editingCompId, setEditingCompId] = useState<string | null>(null);
@@ -56,6 +62,13 @@ export function Products() {
   const [competitorName, setCompetitorName] = useState("");
   const [stockStr, setStockStr] = useState("10");
   const [botActive, setBotActive] = useState(true);
+  const [imageMode, setImageMode] = useState<"upload" | "url">("upload");
+  const [imageUrl, setImageUrl] = useState("");
+  const [previewBroken, setPreviewBroken] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (searchParams.get("add") === "1") {
@@ -75,6 +88,11 @@ export function Products() {
     setCompetitorName("");
     setStockStr("10");
     setBotActive(true);
+    setImageMode("upload");
+    setImageUrl("");
+    setPreviewBroken(false);
+    setUploadStatus(null);
+    setImageError(null);
     setModalOpen(true);
   }
 
@@ -93,11 +111,73 @@ export function Products() {
     setCompetitorName(product.competitorName ?? "");
     setStockStr(String(product.stockQuantity));
     setBotActive(product.botActive);
+    setImageMode(product.imageUrl ? "url" : "upload");
+    setImageUrl(product.imageUrl ?? "");
+    setPreviewBroken(false);
+    setUploadStatus(null);
+    setImageError(null);
     setModalOpen(true);
+  }
+
+  async function handleImageFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setImageError(null);
+    setUploadStatus(null);
+    setUploadingImage(true);
+
+    try {
+      let resolvedStoreId = storeId;
+      if (!resolvedStoreId) {
+        const { data: rpcStoreId } = await supabase.rpc("get_my_store_id");
+        if (rpcStoreId) resolvedStoreId = String(rpcStoreId);
+      }
+      if (!resolvedStoreId) {
+        throw new Error("تعذّر تحديد معرف المتجر لرفع الصورة.");
+      }
+
+      const { publicUrl, sizeKb } = await uploadCompressedProductImage(
+        file,
+        resolvedStoreId
+      );
+      setImageUrl(publicUrl);
+      setPreviewBroken(false);
+      setUploadStatus(`تم ضغط الصورة ورفعها بنجاح (${sizeKb} KB)`);
+    } catch (err) {
+      setImageError(
+        err instanceof Error ? err.message : "تعذّر رفع الصورة. حاول مرة أخرى."
+      );
+    } finally {
+      setUploadingImage(false);
+    }
+  }
+
+  function handleDirectImageUrlChange(nextVal: string) {
+    setImageUrl(nextVal);
+    setPreviewBroken(false);
+    setUploadStatus(null);
+    const trimmed = nextVal.trim();
+    if (trimmed && /^data:/i.test(trimmed)) {
+      setImageError("غير مسموح بروابط Base64 — استخدم رابط https:// أو ارفع الصورة.");
+    } else if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+      setImageError("يرجى إدخال رابط صورة يبدأ بـ https://");
+    } else {
+      setImageError(null);
+    }
   }
 
   async function handleModalSubmit(e: FormEvent) {
     e.preventDefault();
+    if (uploadingImage) return;
+
+    const trimmedImg = imageUrl.trim();
+    if (trimmedImg && (/^data:/i.test(trimmedImg) || !/^(https?:\/\/|\/)/i.test(trimmedImg))) {
+      setImageError("يرجى إدخال رابط صورة صالح يبدأ بـ https:// أو رفع صورة.");
+      return;
+    }
+
     const parsedPrice = Math.max(0, Number(priceStr) || 0);
     const parsedCost = Math.max(0, Number(costPriceStr) || 0);
     const parsedStock = Math.max(0, Math.round(Number(stockStr) || 0));
@@ -121,6 +201,7 @@ export function Products() {
         competitorName: trimmedCompName,
         stockQuantity: parsedStock,
         botActive,
+        imageUrl: trimmedImg,
       });
     } else {
       await addProduct({
@@ -133,6 +214,7 @@ export function Products() {
         competitorName: trimmedCompName,
         stockQuantity: parsedStock,
         botActive,
+        imageUrl: trimmedImg,
       });
     }
 
@@ -435,10 +517,18 @@ export function Products() {
                   >
                     <td className="py-3.5">
                       <div className="flex items-center gap-3">
-                        {product.imageUrl ? (
+                        {product.imageUrl &&
+                        !failedThumbIds[`${product.id}-${product.imageUrl}`] ? (
                           <img
                             src={product.imageUrl}
                             alt={product.name}
+                            loading="lazy"
+                            onError={() =>
+                              setFailedThumbIds((prev) => ({
+                                ...prev,
+                                [`${product.id}-${product.imageUrl}`]: true,
+                              }))
+                            }
                             className="w-11 h-11 rounded-md object-cover shrink-0 border border-surface-container bg-surface-variant"
                           />
                         ) : (
@@ -821,6 +911,174 @@ export function Products() {
                   />
                 </div>
 
+                {/* Lightweight Product Image: Auto-Compressed Upload OR Direct URL */}
+                <div className="rounded-md bg-surface/75 border border-outline/35 p-3 flex flex-col gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-label text-label-md text-ink inline-flex items-center gap-1.5">
+                      <span
+                        className="material-symbols-outlined text-[16px] text-ink-muted"
+                        aria-hidden="true"
+                      >
+                        image
+                      </span>
+                      صورة المنتج (اختياري)
+                    </span>
+                    <div className="inline-flex items-center gap-1 rounded-full bg-surface-container/80 p-0.5 border border-outline/30">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImageMode("upload");
+                          setImageError(null);
+                        }}
+                        className={`rounded-full px-2.5 py-1 font-label text-label-sm transition-colors ${
+                          imageMode === "upload"
+                            ? "bg-primary text-on-primary shadow-sm"
+                            : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        رفع صورة (مضغوطة)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImageMode("url");
+                          setImageError(null);
+                        }}
+                        className={`rounded-full px-2.5 py-1 font-label text-label-sm transition-colors ${
+                          imageMode === "url"
+                            ? "bg-primary text-on-primary shadow-sm"
+                            : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        رابط مباشر
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    {/* Live Preview with Clean Icon Fallback */}
+                    <div className="relative w-16 h-16 rounded-md overflow-hidden border border-outline/40 bg-surface-container/90 flex items-center justify-center shrink-0">
+                      {imageUrl.trim() &&
+                      /^(https?:\/\/|\/)/i.test(imageUrl.trim()) &&
+                      !previewBroken ? (
+                        <img
+                          src={imageUrl.trim()}
+                          alt={name || "معاينة صورة المنتج"}
+                          onError={() => setPreviewBroken(true)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="material-symbols-outlined text-[24px] text-ink-muted"
+                          aria-hidden="true"
+                        >
+                          inventory_2
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                      {imageMode === "upload" ? (
+                        <>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={(e) => void handleImageFileChange(e)}
+                            className="hidden"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={uploadingImage}
+                              onClick={() => fileInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-surface-container hover:bg-surface-variant border border-outline/50 px-3.5 py-1.5 font-label text-label-sm text-ink transition-colors disabled:opacity-60"
+                            >
+                              {uploadingImage ? (
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full border-2 border-ink/30 border-t-ink animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <span
+                                  className="material-symbols-outlined text-[15px]"
+                                  aria-hidden="true"
+                                >
+                                  cloud_upload
+                                </span>
+                              )}
+                              <span>
+                                {uploadingImage
+                                  ? "جاري الضغط والرفع..."
+                                  : imageUrl
+                                    ? "تغيير الصورة"
+                                    : "اختر صورة للرفع"}
+                              </span>
+                            </button>
+                            {imageUrl && !uploadingImage && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setImageUrl("");
+                                  setPreviewBroken(false);
+                                  setUploadStatus(null);
+                                  setImageError(null);
+                                }}
+                                className="font-label text-label-sm text-danger-text hover:underline"
+                              >
+                                إزالة
+                              </button>
+                            )}
+                          </div>
+                          <span className="font-body text-label-sm text-ink-muted">
+                            ضغط تلقائي (حد أقصى 800px وأقل من 150 KB)
+                          </span>
+                        </>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="url"
+                            dir="ltr"
+                            value={imageUrl}
+                            onChange={(e) =>
+                              handleDirectImageUrlChange(e.target.value)
+                            }
+                            placeholder="https://example.com/product.jpg"
+                            className="flex-1 min-w-0 rounded-DEFAULT bg-surface-container/90 border border-outline/60 px-3 py-2 text-body-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary"
+                          />
+                          {imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setImageUrl("");
+                                setPreviewBroken(false);
+                                setImageError(null);
+                              }}
+                              aria-label="مسح الرابط"
+                              className="w-8 h-8 rounded-full hover:bg-surface-variant/70 flex items-center justify-center text-ink-muted shrink-0"
+                            >
+                              <span className="material-symbols-outlined text-[16px]">
+                                close
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {uploadStatus && (
+                        <span className="font-label text-label-sm text-success-text">
+                          {uploadStatus}
+                        </span>
+                      )}
+                      {imageError && (
+                        <span className="font-label text-label-sm text-danger-text">
+                          {imageError}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 {/* Cost Price + Selling Price + Stock */}
                 <div className="grid grid-cols-3 gap-3">
                   <div>
@@ -976,8 +1234,9 @@ export function Products() {
                 <div className="flex items-center gap-2.5 pt-1">
                   <motion.button
                     type="submit"
+                    disabled={uploadingImage}
                     whileTap={reduced ? undefined : { scale: 0.97 }}
-                    className="flex-1 rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal transition-colors"
+                    className="flex-1 rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal transition-colors disabled:opacity-60"
                   >
                     {editingProduct ? "حفظ التعديلات" : "إضافة المنتج"}
                   </motion.button>

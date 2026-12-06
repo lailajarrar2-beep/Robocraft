@@ -38,6 +38,8 @@ export interface OrderItem {
 export interface Order {
   id: string;
   orderNumber: string;
+  customerId?: string;
+  conversationId?: string | null;
   customerName: string;
   customerPhone: string;
   customerCity: string;
@@ -73,7 +75,9 @@ export interface ExtractedCartItem {
 
 export interface Conversation {
   id: string;
+  customerId: string;
   customerName: string;
+  recipientIgsid: string;
   instagramHandle: string;
   customerPhone: string;
   customerCity: string;
@@ -82,6 +86,7 @@ export interface Conversation {
   avatarTone: "emerald" | "sky" | "coral" | "amber";
   lastMessage: string;
   lastTime: string;
+  lastMessageAt: string;
   mode: ConversationMode;
   unread: boolean;
   messages: ChatMessage[];
