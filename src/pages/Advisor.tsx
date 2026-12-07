@@ -208,9 +208,9 @@ function StructuredAdvisorBento({
                     {comp.diff}
                   </p>
                 )}
-                {comp.url && (
+                {comp.url && /^https?:\/\//i.test(comp.url.trim()) && (
                   <a
-                    href={comp.url}
+                    href={comp.url.trim()}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="self-start inline-flex items-center gap-1 font-label text-label-sm text-sky hover:underline"
@@ -218,7 +218,7 @@ function StructuredAdvisorBento({
                     <span className="material-symbols-outlined text-[13px]">
                       open_in_new
                     </span>
-                    <span>{getHostname(comp.url) || "عرض المصدر"}</span>
+                    <span>{getHostname(comp.url.trim()) || "عرض المصدر"}</span>
                   </a>
                 )}
               </div>
@@ -357,11 +357,16 @@ function StructuredAdvisorBento({
                   ? "Google Trends JO"
                   : src.title;
 
-            if (src.url) {
+            const safeSrcUrl =
+              src.url && /^https?:\/\//i.test(src.url.trim())
+                ? src.url.trim()
+                : "";
+
+            if (safeSrcUrl) {
               return (
                 <a
                   key={`${src.title}-${i}`}
-                  href={src.url}
+                  href={safeSrcUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   title={src.title}

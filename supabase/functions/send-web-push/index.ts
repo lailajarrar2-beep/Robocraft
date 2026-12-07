@@ -11,18 +11,62 @@ interface SendPushRequest {
   tag?: string;
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-push-trigger-secret, x-internal-secret",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://dokkan-ai-jo.web.app",
+  "https://dokkan-ai-jo.firebaseapp.com",
+  "http://localhost:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:4173",
+]);
 
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+const ALLOWED_PUSH_HOST_RE =
+  /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/i;
+
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") ?? "").trim();
+  const allowOrigin = ALLOWED_ORIGINS.has(origin)
+    ? origin
+    : "https://dokkan-ai-jo.web.app";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type, x-push-trigger-secret, x-internal-secret",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function isValidPushEndpoint(raw: unknown): raw is string {
+  if (typeof raw !== "string" || raw.length > 2048) return false;
+  try {
+    const u = new URL(raw.trim());
+    return (
+      u.protocol === "https:" &&
+      !u.username &&
+      !u.password &&
+      ALLOWED_PUSH_HOST_RE.test(u.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeRelativeRoute(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  return /^\/(?!\/)[^\s\\]*$/.test(trimmed) ? trimmed : fallback;
+}
+
+function jsonResponse(
+  req: Request,
+  body: Record<string, unknown>,
+  status = 200
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      ...CORS_HEADERS,
+      ...getCorsHeaders(req),
       "Content-Type": "application/json",
     },
   });
@@ -43,11 +87,11 @@ function timingSafeStrEqual(a: string, b: string): boolean {
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { status: 200, headers: CORS_HEADERS });
+    return new Response("ok", { status: 200, headers: getCorsHeaders(req) });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
+    return jsonResponse(req, { ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -63,7 +107,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   ).trim();
 
   if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
-    return jsonResponse({ ok: false, error: "VAPID_NOT_CONFIGURED" }, 500);
+    return jsonResponse(req, { ok: false, error: "VAPID_NOT_CONFIGURED" }, 500);
   }
 
   const authHeader = req.headers.get("Authorization") ?? "";
@@ -107,25 +151,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
   }
 
-  let payload: SendPushRequest = {};
-  try {
-    payload = (await req.json()) as SendPushRequest;
-  } catch {
-    return jsonResponse({ ok: false, error: "INVALID_JSON" }, 400);
-  }
-
-  let resolvedStoreId = (payload.store_id ?? "").trim();
-
-  // Path B: Authenticated Merchant Dashboard user JWT
+  // Path B: Authenticated Merchant Dashboard user JWT (verified BEFORE parsing JSON body)
+  let resolvedStoreId = "";
   if (!isBackendCaller) {
     if (!bearerToken) {
-      return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 401);
+      return jsonResponse(req, { ok: false, error: "UNAUTHORIZED" }, 401);
     }
     const { data: userData, error: userErr } = await adminClient.auth.getUser(
       bearerToken
     );
     if (userErr || !userData?.user?.id) {
-      return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 401);
+      return jsonResponse(req, { ok: false, error: "UNAUTHORIZED" }, 401);
     }
     const { data: memberRow, error: memberErr } = await adminClient
       .from("users")
@@ -134,13 +170,28 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .maybeSingle();
 
     if (memberErr || !memberRow?.store_id) {
-      return jsonResponse({ ok: false, error: "FORBIDDEN_STORE_ACCESS" }, 403);
+      return jsonResponse(
+        req,
+        { ok: false, error: "FORBIDDEN_STORE_ACCESS" },
+        403
+      );
     }
     resolvedStoreId = String(memberRow.store_id);
   }
 
+  let payload: SendPushRequest = {};
+  try {
+    payload = (await req.json()) as SendPushRequest;
+  } catch {
+    return jsonResponse(req, { ok: false, error: "INVALID_JSON" }, 400);
+  }
+
+  if (isBackendCaller) {
+    resolvedStoreId = (payload.store_id ?? "").trim();
+  }
+
   if (!resolvedStoreId) {
-    return jsonResponse({ ok: false, error: "MISSING_STORE_ID" }, 400);
+    return jsonResponse(req, { ok: false, error: "MISSING_STORE_ID" }, 400);
   }
 
   const { data: subs, error: subsErr } = await adminClient
@@ -149,14 +200,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .eq("store_id", resolvedStoreId);
 
   if (subsErr) {
-    return jsonResponse(
-      { ok: false, error: "DB_ERROR", details: subsErr.message },
-      500
-    );
+    console.error("[send-web-push] DB error loading push_subscriptions:", subsErr.message);
+    return jsonResponse(req, { ok: false, error: "DB_ERROR" }, 500);
   }
 
   if (!subs || subs.length === 0) {
-    return jsonResponse({
+    return jsonResponse(req, {
       ok: true,
       sent: 0,
       failed: 0,
@@ -168,6 +217,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
   const isTest = payload.mode === "test";
+  const defaultRoute = payload.mode === "message" ? "/inbox" : "/orders";
+  const safeRoute = sanitizeRelativeRoute(payload.route, defaultRoute);
+
   const notifPayload = JSON.stringify({
     title:
       payload.title ||
@@ -177,13 +229,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       (isTest
         ? "إشعارات الخلفية مفعّلة بنجاح وستصلك حتى عند إغلاق التطبيق!"
         : "لديك تحديث جديد في متجرك."),
-    route:
-      payload.route ||
-      (payload.mode === "message"
-        ? "/inbox"
-        : payload.mode === "order"
-          ? "/orders"
-          : "/orders"),
+    route: safeRoute,
     tag: payload.tag || `dokkan-push-${Date.now()}`,
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",
@@ -195,10 +241,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   await Promise.all(
     subs.map(async (sub) => {
+      if (!isValidPushEndpoint(sub.endpoint)) {
+        console.warn("[send-web-push] Rejected disallowed push endpoint for sub:", sub.id);
+        failed += 1;
+        return;
+      }
       try {
         await webpush.sendNotification(
           {
-            endpoint: sub.endpoint,
+            endpoint: sub.endpoint.trim(),
             keys: {
               p256dh: sub.p256dh,
               auth: sub.auth,
@@ -228,7 +279,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .in("id", expiredIds);
   }
 
-  return jsonResponse({
+  return jsonResponse(req, {
     ok: true,
     sent,
     failed,

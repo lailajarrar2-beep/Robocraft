@@ -8,18 +8,40 @@ interface OrderEmailRequest {
   orders_url?: string;
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ORDERS_URL = "https://dokkan-ai-jo.web.app/orders";
 
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://dokkan-ai-jo.web.app",
+  "https://dokkan-ai-jo.firebaseapp.com",
+  "http://localhost:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:4173",
+]);
+
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") ?? "").trim();
+  const allowOrigin = ALLOWED_ORIGINS.has(origin)
+    ? origin
+    : "https://dokkan-ai-jo.web.app";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function jsonResponse(
+  req: Request,
+  body: Record<string, unknown>,
+  status = 200
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      ...CORS_HEADERS,
+      ...getCorsHeaders(req),
       "Content-Type": "application/json",
     },
   });
@@ -27,11 +49,11 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { status: 200, headers: CORS_HEADERS });
+    return new Response("ok", { status: 200, headers: getCorsHeaders(req) });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
+    return jsonResponse(req, { ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -42,7 +64,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const n8nSecret = (Deno.env.get("N8N_ADVISOR_SECRET") ?? "").trim();
 
   if (!supabaseUrl || !serviceRoleKey) {
-    return jsonResponse({ ok: false, error: "SERVER_MISCONFIGURED" }, 500);
+    return jsonResponse(req, { ok: false, error: "SERVER_MISCONFIGURED" }, 500);
   }
 
   const authHeader = req.headers.get("Authorization") ?? "";
@@ -51,7 +73,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     : "";
 
   if (!bearerToken) {
-    return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 401);
+    return jsonResponse(req, { ok: false, error: "UNAUTHORIZED" }, 401);
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -62,7 +84,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     bearerToken
   );
   if (userErr || !userData?.user?.id) {
-    return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 401);
+    return jsonResponse(req, { ok: false, error: "UNAUTHORIZED" }, 401);
   }
 
   const { data: memberRow, error: memberErr } = await adminClient
@@ -72,7 +94,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .maybeSingle();
 
   if (memberErr || !memberRow?.store_id) {
-    return jsonResponse({ ok: false, error: "STORE_NOT_FOUND" }, 403);
+    return jsonResponse(req, { ok: false, error: "STORE_NOT_FOUND" }, 403);
   }
 
   const storeId = String(memberRow.store_id);
@@ -81,7 +103,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   try {
     payload = (await req.json()) as OrderEmailRequest;
   } catch {
-    return jsonResponse({ ok: false, error: "INVALID_JSON" }, 400);
+    return jsonResponse(req, { ok: false, error: "INVALID_JSON" }, 400);
   }
 
   const mode = payload.mode === "order" ? "order" : "test";
@@ -93,17 +115,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .maybeSingle();
 
   if (storeErr || !storeRow) {
-    return jsonResponse({ ok: false, error: "STORE_NOT_FOUND" }, 404);
+    return jsonResponse(req, { ok: false, error: "STORE_NOT_FOUND" }, 404);
   }
 
   const targetEmail = (
-    payload.override_email?.trim() ||
-    storeRow.notification_email ||
-    ""
+    mode === "test"
+      ? payload.override_email?.trim() || storeRow.notification_email || ""
+      : storeRow.notification_email || ""
   ).trim();
 
   if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
     return jsonResponse(
+      req,
       {
         ok: false,
         error: "INVALID_NOTIFICATION_EMAIL",
@@ -114,7 +137,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   if (mode === "order" && storeRow.email_notifications_enabled === false) {
-    return jsonResponse({
+    return jsonResponse(req, {
       ok: true,
       skipped: true,
       reason: "EMAIL_NOTIFICATIONS_DISABLED",
@@ -124,8 +147,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   let webhookBody: Record<string, unknown> = {
     is_test: mode === "test",
     to_email: targetEmail,
-    store_name: storeRow.name || "متجري",
-    orders_url: payload.orders_url || "https://matjari.app/orders",
+    store_name: storeRow.name || "دكان AI",
+    orders_url: ORDERS_URL,
     order_number: "ORD-TEST-01",
     customer_name: "عميل تجريبي",
     customer_phone: "+962 79 000 0000",
@@ -161,7 +184,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .maybeSingle();
 
     if (orderErr || !orderRow) {
-      return jsonResponse({ ok: false, error: "ORDER_NOT_FOUND" }, 404);
+      return jsonResponse(req, { ok: false, error: "ORDER_NOT_FOUND" }, 404);
     }
 
     const customer = Array.isArray(orderRow.customers)
@@ -189,8 +212,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     webhookBody = {
       is_test: false,
       to_email: targetEmail,
-      store_name: storeRow.name || "متجري",
-      orders_url: payload.orders_url || "https://matjari.app/orders",
+      store_name: storeRow.name || "دكان AI",
+      orders_url: ORDERS_URL,
       order_number: `ORD-${orderRow.order_number}`,
       customer_name: customer?.name || "عميل إنستغرام",
       customer_phone: customer?.phone || "—",
@@ -202,6 +225,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (!n8nOrderEmailUrl) {
     return jsonResponse(
+      req,
       {
         ok: false,
         error: "EMAIL_WEBHOOK_NOT_CONFIGURED",
@@ -229,12 +253,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
+      console.error(
+        "[send-order-email] n8n delivery failed:",
+        resp.status,
+        errText.slice(0, 300)
+      );
       return jsonResponse(
+        req,
         {
           ok: false,
           error: "N8N_EMAIL_DELIVERY_FAILED",
           upstream_status: resp.status,
-          details: errText.slice(0, 300),
           message:
             "تعذّر إرسال البريد الإلكتروني عبر n8n — تأكد من ربط حساب Gmail OAuth2 وتفعيل سير عمل «Matjari - Order Email Alerts».",
         },
@@ -243,21 +272,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     const resultJson = await resp.json().catch(() => ({ ok: true }));
-    return jsonResponse({
+    return jsonResponse(req, {
       ok: true,
       sent_to: targetEmail,
       mode,
       n8n: resultJson,
     });
   } catch (err) {
+    console.error("[send-order-email] n8n network error:", err);
     return jsonResponse(
+      req,
       {
         ok: false,
         error: "N8N_NETWORK_ERROR",
-        message:
-          err instanceof Error
-            ? `تعذّر الاتصال بخادم إرسال البريد: ${err.message}`
-            : "تعذّر الاتصال بخادم إرسال البريد.",
+        message: "تعذّر الاتصال بخادم إرسال البريد حالياً.",
       },
       504
     );

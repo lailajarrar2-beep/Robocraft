@@ -49,12 +49,28 @@ interface FinancialSnapshot {
   sales_by_city: Array<Record<string, unknown>>;
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://dokkan-ai-jo.web.app",
+  "https://dokkan-ai-jo.firebaseapp.com",
+  "http://localhost:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:4173",
+]);
+
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") ?? "").trim();
+  const allowOrigin = ALLOWED_ORIGINS.has(origin)
+    ? origin
+    : "https://dokkan-ai-jo.web.app";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
 
 const VALID_CARD_TYPES = new Set<CardType>([
   "بضاعة راكدة",
@@ -104,16 +120,6 @@ function sanitizeCtaScript(str: unknown): string | undefined {
     return undefined;
   }
   return cleaned;
-}
-
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...CORS_HEADERS,
-      "Content-Type": "application/json; charset=utf-8",
-    },
-  });
 }
 
 function getAmmanDateIso(): string {
@@ -232,9 +238,22 @@ function sanitizeCards(raw: unknown): DailyActionCard[] {
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  const corsHeaders = getCorsHeaders(req);
+  const jsonResponse = (
+    body: Record<string, unknown>,
+    status = 200
+  ): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+      },
+    });
+
   // 1. CORS preflight
   if (req.method === "OPTIONS") {
-    return new Response("ok", { status: 200, headers: CORS_HEADERS });
+    return new Response("ok", { status: 200, headers: corsHeaders });
   }
 
   if (req.method !== "POST") {

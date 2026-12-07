@@ -14,26 +14,46 @@ interface SendDmRequest {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://dokkan-ai-jo.web.app",
+  "https://dokkan-ai-jo.firebaseapp.com",
+  "http://localhost:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:4173",
+]);
 
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...CORS_HEADERS,
-      "Content-Type": "application/json",
-    },
-  });
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") ?? "").trim();
+  const allowOrigin = ALLOWED_ORIGINS.has(origin)
+    ? origin
+    : "https://dokkan-ai-jo.web.app";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  const corsHeaders = getCorsHeaders(req);
+  const jsonResponse = (
+    body: Record<string, unknown>,
+    status = 200,
+  ): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+      },
+    });
+
   // Handle CORS preflight requests from the Merchant Dashboard browser app
   if (req.method === "OPTIONS") {
-    return new Response("ok", { status: 200, headers: CORS_HEADERS });
+    return new Response("ok", { status: 200, headers: corsHeaders });
   }
 
   if (req.method !== "POST") {
@@ -257,12 +277,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const isFacebookPageToken = decryptedToken.startsWith("EAA");
-  if (isFacebookPageToken && !storeRow?.instagram_account_id) {
-    return jsonResponse({ ok: false, error: "MISSING_INSTAGRAM_ACCOUNT_ID" }, 400);
+  const igAccountId = (storeRow?.instagram_account_id ?? "").trim();
+  if (isFacebookPageToken && !/^\d+$/.test(igAccountId)) {
+    return jsonResponse({ ok: false, error: "INVALID_INSTAGRAM_ACCOUNT_ID" }, 400);
   }
 
   const graphUrl = isFacebookPageToken
-    ? `https://graph.facebook.com/v27.0/${storeRow!.instagram_account_id}/messages`
+    ? `https://graph.facebook.com/v27.0/${igAccountId}/messages`
     : "https://graph.instagram.com/v27.0/me/messages";
 
   const metaBody: Record<string, unknown> = senderAction
@@ -327,7 +348,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (insertError) {
         console.error("[instagram-send-dm] Failed to insert manual reply into messages:", insertError);
         dbSaved = false;
-        dbError = `MESSAGE_INSERT_FAILED: ${insertError.message}`;
+        dbError = "MESSAGE_INSERT_FAILED";
       } else {
         savedMessageId = insertedMsg?.id ?? null;
 
@@ -343,7 +364,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
             convUpdateError,
           );
           dbSaved = false;
-          dbError = `CONVERSATION_UPDATE_FAILED: ${convUpdateError.message}`;
+          dbError = "CONVERSATION_UPDATE_FAILED";
         } else {
           dbSaved = true;
         }

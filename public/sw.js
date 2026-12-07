@@ -73,7 +73,15 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetPath =
     (event.notification.data && event.notification.data.url) || "/orders";
-  const targetUrl = new URL(targetPath, self.location.origin).href;
+  let targetUrl = new URL("/orders", self.location.origin).href;
+  try {
+    const resolved = new URL(targetPath, self.location.origin);
+    if (resolved.origin === self.location.origin) {
+      targetUrl = resolved.href;
+    }
+  } catch {
+    // Keep default same-origin fallback
+  }
 
   event.waitUntil(
     self.clients

@@ -6,6 +6,11 @@ export interface InvoiceExportTotals {
   total: number;
 }
 
+function sanitizeSpreadsheetCell(value: string | null | undefined): string {
+  const str = String(value ?? "").replace(/\r?\n/g, " ");
+  return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+}
+
 export async function exportOrderInvoiceExcel(
   order: Order,
   totals: InvoiceExportTotals,
@@ -18,18 +23,38 @@ export async function exportOrderInvoiceExcel(
     order.paymentMethod === "cod" ? "الدفع عند الاستلام" : "تحويل CliQ";
 
   const rows: (string | number)[][] = [
-    [`فاتورة طلب — ${storeName || "دكان AI"}`],
+    [sanitizeSpreadsheetCell(`فاتورة طلب — ${storeName || "دكان AI"}`)],
     [],
-    ["رقم الفاتورة", `#${order.orderNumber}`, "التاريخ", order.displayDate],
-    ["طريقة الدفع", paymentLabel, "الوقت", order.displayTime],
+    [
+      "رقم الفاتورة",
+      sanitizeSpreadsheetCell(`#${order.orderNumber}`),
+      "التاريخ",
+      sanitizeSpreadsheetCell(order.displayDate),
+    ],
+    [
+      "طريقة الدفع",
+      paymentLabel,
+      "الوقت",
+      sanitizeSpreadsheetCell(order.displayTime),
+    ],
     [],
     ["بيانات العميل"],
-    ["اسم العميل", order.customerName, "رقم الهاتف", order.customerPhone],
-    ["المحافظة", order.customerCity, "العنوان", order.customerAddress],
+    [
+      "اسم العميل",
+      sanitizeSpreadsheetCell(order.customerName),
+      "رقم الهاتف",
+      sanitizeSpreadsheetCell(order.customerPhone),
+    ],
+    [
+      "المحافظة",
+      sanitizeSpreadsheetCell(order.customerCity),
+      "العنوان",
+      sanitizeSpreadsheetCell(order.customerAddress),
+    ],
     [],
     ["المنتج", "الكمية", "سعر الوحدة (د.أ)", "الإجمالي (د.أ)"],
     ...order.items.map((item) => [
-      item.productName,
+      sanitizeSpreadsheetCell(item.productName),
       item.quantity,
       Number(item.unitPrice.toFixed(2)),
       Number((item.unitPrice * item.quantity).toFixed(2)),
@@ -39,7 +64,7 @@ export async function exportOrderInvoiceExcel(
     [
       "",
       "",
-      `رسوم التوصيل (${order.customerCity})`,
+      sanitizeSpreadsheetCell(`رسوم التوصيل (${order.customerCity})`),
       Number(totals.deliveryFee.toFixed(2)),
     ],
     ["", "", "الإجمالي النهائي (د.أ)", Number(totals.total.toFixed(2))],
