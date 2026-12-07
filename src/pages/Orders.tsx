@@ -13,7 +13,7 @@ import {
   StaggerSection,
 } from "../components/motion/SpatialMotion";
 
-type FilterKey = "all" | "confirmed" | "pending" | "cancelled";
+type FilterKey = "active" | "confirmed" | "cancelled";
 
 export function Orders() {
   const {
@@ -29,7 +29,7 @@ export function Orders() {
   const [searchParams, setSearchParams] = useSearchParams();
   const reduced = useReducedMotion();
 
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = useState<FilterKey>("active");
   const [selectedOrderId, setSelectedOrderId] = useState<string>(
     orders[0]?.id ?? ""
   );
@@ -59,34 +59,33 @@ export function Orders() {
   );
 
   const counts = useMemo(() => {
+    let active = 0;
     let confirmed = 0;
-    let pending = 0;
     let cancelled = 0;
     for (const o of orders) {
-      if (o.status === "pending") pending += 1;
+      if (o.status === "pending") active += 1;
       else if (o.status === "cancelled") cancelled += 1;
       else confirmed += 1;
     }
-    return { all: orders.length, confirmed, pending, cancelled };
+    return { active, confirmed, cancelled };
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      if (filter === "all") return true;
-      if (filter === "confirmed")
+      if (filter === "active") return o.status === "pending";
+      if (filter === "confirmed") {
         return (
           o.status === "confirmed" ||
           o.status === "shipped" ||
           o.status === "delivered"
         );
-      return o.status === filter;
+      }
+      return o.status === "cancelled";
     });
   }, [orders, filter]);
 
   const selectedOrder =
-    orders.find((o) => o.id === selectedOrderId) ??
-    filteredOrders[0] ??
-    orders[0];
+    filteredOrders.find((o) => o.id === selectedOrderId) ?? filteredOrders[0];
 
   const selectedTotals = useMemo(
     () => (selectedOrder ? getOrderTotals(selectedOrder, productMap) : null),
@@ -168,9 +167,8 @@ export function Orders() {
   };
 
   const filterTabs: { id: FilterKey; label: string; count: number }[] = [
-    { id: "all", label: "الكل", count: counts.all },
-    { id: "confirmed", label: "مؤكد", count: counts.confirmed },
-    { id: "pending", label: "قيد التجهيز", count: counts.pending },
+    { id: "active", label: "قيد المتابعة", count: counts.active },
+    { id: "confirmed", label: "طلبات مؤكدة", count: counts.confirmed },
     { id: "cancelled", label: "ملغي", count: counts.cancelled },
   ];
 
@@ -368,10 +366,16 @@ export function Orders() {
                   </span>
                 </span>
                 <p className="font-title text-body-md text-ink">
-                  لا توجد طلبات حتى الآن
+                  {filter === "active"
+                    ? "لا توجد طلبات قيد المتابعة حالياً"
+                    : filter === "confirmed"
+                      ? "لا توجد طلبات مؤكدة بعد"
+                      : "لا توجد طلبات ملغاة"}
                 </p>
                 <p className="font-body text-body-sm text-ink-muted">
-                  ستظهر طلبات إنستغرام والطلبات اليدوية هنا فور إنشائها.
+                  {filter === "active"
+                    ? "الطلبات الجديدة بانتظار التأكيد ستظهر هنا — والطلبات المؤكدة في تبويب «طلبات مؤكدة»."
+                    : "ستظهر الطلبات هنا فور تحديث حالتها."}
                 </p>
               </div>
             ) : (

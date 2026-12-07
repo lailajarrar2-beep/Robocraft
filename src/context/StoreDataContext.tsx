@@ -343,6 +343,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
             conversation_id,
             order_number,
             status,
+            payment_method,
             total,
             created_at,
             customers ( name, phone, address ),
@@ -499,7 +500,10 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           customerCity: extractCity(address),
           customerAddress: address || "—",
           status: (row.status as OrderStatus) ?? "pending",
-          paymentMethod: "cod" as PaymentMethod,
+          paymentMethod:
+            row.payment_method === "cliq"
+              ? ("cliq" as PaymentMethod)
+              : ("cod" as PaymentMethod),
           deliveryFee: 0,
           source: "instagram_dm" as const,
           createdAt,

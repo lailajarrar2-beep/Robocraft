@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
+import { useAuth } from "../components/AuthContext";
 import { usePwaInstall } from "../hooks/usePwaInstall";
 import {
   getDesktopNotificationPermission,
@@ -8,6 +9,9 @@ import {
   requestDesktopNotificationPermission,
   setDesktopNotificationsPreference,
   showDesktopNotification,
+  subscribeToBackgroundWebPush,
+  triggerTestBackgroundWebPush,
+  unsubscribeFromBackgroundWebPush,
   type DesktopPermissionState,
 } from "../utils/desktopNotifications";
 import {
@@ -16,7 +20,9 @@ import {
 } from "../components/motion/SpatialMotion";
 
 export function Settings() {
+  const { user } = useAuth();
   const {
+    storeId,
     storeName,
     notificationEmail,
     emailNotificationsEnabled,
@@ -35,12 +41,14 @@ export function Settings() {
     text: string;
   } | null>(null);
 
-  // Desktop / Browser Notifications state
+  // Desktop / Background Web Push Notifications state
   const [notifPermission, setNotifPermission] =
     useState<DesktopPermissionState>(() => getDesktopNotificationPermission());
   const [desktopNotifEnabled, setDesktopNotifEnabled] = useState<boolean>(() =>
     getDesktopNotificationsPreference()
   );
+  const [pushSubscribing, setPushSubscribing] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
   const [desktopNotifFeedback, setDesktopNotifFeedback] = useState<
     string | null
   >(null);
@@ -52,6 +60,18 @@ export function Settings() {
     setEmailInput(notificationEmail);
     setEnabledInput(emailNotificationsEnabled);
   }, [notificationEmail, emailNotificationsEnabled]);
+
+  // Keep PushManager subscription synced when permission is already granted
+  useEffect(() => {
+    if (
+      notifPermission === "granted" &&
+      desktopNotifEnabled &&
+      storeId &&
+      user?.id
+    ) {
+      void subscribeToBackgroundWebPush(storeId, user.id);
+    }
+  }, [notifPermission, desktopNotifEnabled, storeId, user?.id]);
 
   function showFeedback(type: "success" | "error", text: string) {
     setFeedback({ type, text });
@@ -107,11 +127,14 @@ export function Settings() {
   }
 
   async function handleToggleDesktopNotifications(nextChecked: boolean) {
+    if (pushSubscribing) return;
     setDesktopNotifFeedback(null);
+
     if (!nextChecked) {
       setDesktopNotifEnabled(false);
       setDesktopNotificationsPreference(false);
-      setDesktopNotifFeedback("تم إيقاف إشعارات سطح المكتب مؤقتاً.");
+      await unsubscribeFromBackgroundWebPush();
+      setDesktopNotifFeedback("تم إيقاف إشعارات سطح المكتب والخلفية.");
       return;
     }
 
@@ -127,37 +150,72 @@ export function Settings() {
       return;
     }
 
-    if (notifPermission === "default") {
-      const result = await requestDesktopNotificationPermission();
-      setNotifPermission(result);
-      if (result === "granted") {
-        setDesktopNotifEnabled(true);
-        setDesktopNotificationsPreference(true);
-        setDesktopNotifFeedback("تم تفعيل إشعارات سطح المكتب بنجاح.");
-      } else {
+    setPushSubscribing(true);
+    try {
+      let perm: DesktopPermissionState = notifPermission;
+      if (perm === "default") {
+        perm = await requestDesktopNotificationPermission();
+        setNotifPermission(perm);
+      }
+
+      if (perm !== "granted") {
         setDesktopNotifEnabled(false);
         setDesktopNotifFeedback("لم يتم منح إذن إشعارات المتصفح.");
+        return;
       }
-      return;
-    }
 
-    setDesktopNotifEnabled(true);
-    setDesktopNotificationsPreference(true);
-    setDesktopNotifFeedback("تم تفعيل إشعارات سطح المكتب بنجاح.");
+      setDesktopNotifEnabled(true);
+      setDesktopNotificationsPreference(true);
+
+      if (storeId && user?.id) {
+        const subRes = await subscribeToBackgroundWebPush(storeId, user.id);
+        if (subRes.ok) {
+          setDesktopNotifFeedback(
+            "تم تفعيل إشعارات الخلفية بنجاح — ستصلك التنبيهات حتى عند إغلاق التطبيق."
+          );
+        } else {
+          setDesktopNotifFeedback(
+            subRes.error ||
+              "تم تفعيل إشعارات المتصفح (تعذّر ربط اشتراك الخلفية)."
+          );
+        }
+      } else {
+        setDesktopNotifFeedback("تم تفعيل إشعارات سطح المكتب بنجاح.");
+      }
+    } finally {
+      setPushSubscribing(false);
+    }
   }
 
-  function handleTestDesktopNotification() {
-    const sent = showDesktopNotification({
-      title: "إشعار تجريبي — دكان AI",
-      body: "إشعارات سطح المكتب تعمل بنجاح! ستصلك تنبيهات الطلبات والرسائل فوراً.",
-      route: "/orders",
-      tag: "dokkan-test-notif",
-    });
-    setDesktopNotifFeedback(
-      sent
-        ? "تم إرسال إشعار سطح مكتب تجريبي."
-        : "يرجى تفعيل إذن الإشعارات أولاً لإرسال الإشعار التجريبي."
-    );
+  async function handleTestDesktopNotification() {
+    if (testingPush) return;
+    setTestingPush(true);
+    setDesktopNotifFeedback(null);
+    try {
+      if (storeId && user?.id) {
+        await subscribeToBackgroundWebPush(storeId, user.id);
+      }
+      const res = await triggerTestBackgroundWebPush();
+      if (res.ok && (res.sent ?? 0) > 0) {
+        setDesktopNotifFeedback(
+          "تم إرسال إشعار خلفية (Web Push) حقيقي إلى هذا الجهاز!"
+        );
+      } else {
+        const sentLocal = showDesktopNotification({
+          title: "إشعار تجريبي — دكان AI",
+          body: "إشعارات سطح المكتب تعمل بنجاح! ستصلك تنبيهات الطلبات والرسائل فوراً.",
+          route: "/orders",
+          tag: "dokkan-test-notif",
+        });
+        setDesktopNotifFeedback(
+          sentLocal
+            ? "تم إرسال إشعار سطح مكتب تجريبي."
+            : res.error || "يرجى تفعيل إذن الإشعارات أولاً."
+        );
+      }
+    } finally {
+      setTestingPush(false);
+    }
   }
 
   async function handleDesktopPwaInstall() {
@@ -338,10 +396,10 @@ export function Settings() {
                 </span>
                 <div>
                   <h3 className="font-title text-title-md text-ink">
-                    إشعارات سطح المكتب
+                    إشعارات سطح المكتب والخلفية
                   </h3>
                   <p className="font-body text-label-sm text-ink-muted">
-                    تنبيهات فورية للطلبات الجديدة ورسائل عملاء إنستغرام
+                    تنبيهات فورية للطلبات والرسائل حتى عند إغلاق التطبيق
                   </p>
                 </div>
               </div>
@@ -362,12 +420,19 @@ export function Settings() {
               </span>
             </div>
 
-            <label className="inline-flex items-center justify-between gap-3 rounded-md bg-surface-container/75 border border-outline/40 px-3.5 py-2.5 cursor-pointer">
+            <label
+              className={`inline-flex items-center justify-between gap-3 rounded-md bg-surface-container/75 border border-outline/40 px-3.5 py-2.5 ${
+                pushSubscribing ? "opacity-65 cursor-wait" : "cursor-pointer"
+              }`}
+            >
               <span className="font-label text-label-md text-ink">
-                تفعيل إشعارات المتصفح الفورية
+                {pushSubscribing
+                  ? "جاري ربط إشعارات الخلفية..."
+                  : "تفعيل إشعارات الخلفية (Web Push)"}
               </span>
               <input
                 type="checkbox"
+                disabled={pushSubscribing}
                 checked={desktopActive}
                 onChange={(e) =>
                   void handleToggleDesktopNotifications(e.target.checked)
@@ -380,8 +445,9 @@ export function Settings() {
             {desktopActive && (
               <button
                 type="button"
-                onClick={handleTestDesktopNotification}
-                className="self-start inline-flex items-center gap-1.5 rounded-full bg-surface-container/90 border border-outline/50 px-4 py-1.5 font-label text-label-sm text-ink hover:bg-surface-container transition-colors"
+                disabled={testingPush}
+                onClick={() => void handleTestDesktopNotification()}
+                className="self-start inline-flex items-center gap-1.5 rounded-full bg-surface-container/90 border border-outline/50 px-4 py-1.5 font-label text-label-sm text-ink hover:bg-surface-container transition-colors disabled:opacity-60"
               >
                 <span
                   className="material-symbols-outlined text-[15px]"
@@ -389,7 +455,9 @@ export function Settings() {
                 >
                   notification_important
                 </span>
-                <span>تجربة إشعار سطح المكتب</span>
+                <span>
+                  {testingPush ? "جاري الإرسال..." : "تجربة إشعار الخلفية"}
+                </span>
               </button>
             )}
 
