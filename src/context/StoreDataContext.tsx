@@ -9,6 +9,7 @@ import {
 } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../components/AuthContext";
+import { showDesktopNotification } from "../utils/desktopNotifications";
 import {
   computeCityBreakdown,
   computeFinancialMetrics,
@@ -283,7 +284,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
   const isAuthenticated = Boolean(session && userId);
 
   const [storeId, setStoreId] = useState<string | null>(null);
-  const [storeName, setStoreName] = useState<string>("متجري");
+  const [storeName, setStoreName] = useState<string>("دكان AI");
   const [notificationEmail, setNotificationEmail] = useState<string>("");
   const [emailNotificationsEnabled, setEmailNotificationsEnabled] =
     useState<boolean>(true);
@@ -297,7 +298,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
   const resetStoreState = useCallback(() => {
     setStoreId(null);
-    setStoreName("متجري");
+    setStoreName("دكان AI");
     setNotificationEmail("");
     setEmailNotificationsEnabled(true);
     setCustomCategories([]);
@@ -375,7 +376,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
       if (storeRes.data) {
         setStoreId(String(storeRes.data.id));
-        setStoreName(storeRes.data.name ? String(storeRes.data.name) : "متجري");
+        setStoreName(storeRes.data.name ? String(storeRes.data.name) : "دكان AI");
         setNotificationEmail(
           storeRes.data.notification_email
             ? String(storeRes.data.notification_email)
@@ -619,12 +620,14 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
               : "customer";
 
           let foundConversation = false;
+          let matchedCustomerName = "عميل إنستغرام";
           setConversations((prev) => {
-            const exists = prev.some((c) => c.id === convId);
-            if (!exists) {
+            const existingConv = prev.find((c) => c.id === convId);
+            if (!existingConv) {
               return prev;
             }
             foundConversation = true;
+            matchedCustomerName = existingConv.customerName || "عميل إنستغرام";
             const updated = prev.map((c) => {
               if (c.id !== convId) return c;
               // Deduplicate by message ID so optimistic/saved replies never render twice
@@ -651,9 +654,43 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
             return sortConversationsByRecent(updated);
           });
 
+          if (sender === "customer") {
+            showDesktopNotification({
+              title: `رسالة جديدة من ${matchedCustomerName} — دكان AI`,
+              body: bodyText || "وصلت رسالة جديدة عبر إنستغرام",
+              route: "/inbox",
+              tag: `dokkan-msg-${msgId}`,
+            });
+          }
+
           if (!foundConversation) {
             void fetchAndMergeConversation(convId);
           }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "orders",
+          filter: `store_id=eq.${storeId}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            id?: string;
+            order_number?: number;
+            total?: number;
+          };
+          const orderNum = row.order_number ? `#ORD-${row.order_number}` : "جديد";
+          const totalFormatted = Number(row.total ?? 0).toFixed(2);
+          showDesktopNotification({
+            title: `طلب جديد ${orderNum} — دكان AI`,
+            body: `قيمة الطلب: ${totalFormatted} د.أ — اضغط لفتح صفحة الطلبات`,
+            route: "/orders",
+            tag: `dokkan-order-${row.id ?? Date.now()}`,
+          });
+          void loadAllFromSupabase();
         }
       )
       .on(
@@ -717,7 +754,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [isAuthenticated, storeId, fetchAndMergeConversation]);
+  }, [isAuthenticated, storeId, fetchAndMergeConversation, loadAllFromSupabase]);
 
   const addProduct = useCallback(
     async (draft: ProductDraft) => {

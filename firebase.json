@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "dokkan-ai-jo",
     "public": "dist",
     "ignore": [
       "firebase.json",

@@ -64,7 +64,7 @@ export function LoginPage() {
           transition={SPRING_POPOVER}
           className="w-full max-w-[480px] rounded-xl liquid-glass p-8 sm:p-10 flex flex-col gap-6"
         >
-          {/* Matjari Logo & Greeting */}
+          {/* Dokkan AI Logo & Greeting */}
           <div className="flex flex-col items-center text-center gap-3">
             <div className="w-14 h-14 rounded-lg bg-gradient-to-br from-emerald-start to-emerald-end text-on-emerald-deep shadow-md flex items-center justify-center">
               <span
@@ -75,7 +75,7 @@ export function LoginPage() {
               </span>
             </div>
             <div>
-              <h1 className="font-headline text-headline-lg text-ink">متجري</h1>
+              <h1 className="font-headline text-headline-lg text-ink">دكان AI</h1>
               <p className="font-body text-body-md text-ink-muted mt-1">
                 سجّل الدخول لإدارة طلباتك ومحادثات متجرك على إنستغرام
               </p>

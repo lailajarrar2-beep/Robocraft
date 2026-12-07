@@ -1,6 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
+import { usePwaInstall } from "../hooks/usePwaInstall";
+import {
+  getDesktopNotificationPermission,
+  getDesktopNotificationsPreference,
+  requestDesktopNotificationPermission,
+  setDesktopNotificationsPreference,
+  showDesktopNotification,
+  type DesktopPermissionState,
+} from "../utils/desktopNotifications";
 import {
   StaggerCard,
   StaggerSection,
@@ -14,6 +23,7 @@ export function Settings() {
     updateEmailSettings,
     sendTestOrderEmail,
   } = useStoreData();
+  const { canInstall, isInstalled, promptInstall } = usePwaInstall();
   const reduced = useReducedMotion();
 
   const [emailInput, setEmailInput] = useState(notificationEmail);
@@ -24,6 +34,19 @@ export function Settings() {
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  // Desktop / Browser Notifications state
+  const [notifPermission, setNotifPermission] =
+    useState<DesktopPermissionState>(() => getDesktopNotificationPermission());
+  const [desktopNotifEnabled, setDesktopNotifEnabled] = useState<boolean>(() =>
+    getDesktopNotificationsPreference()
+  );
+  const [desktopNotifFeedback, setDesktopNotifFeedback] = useState<
+    string | null
+  >(null);
+
+  // PWA Install feedback
+  const [installFeedback, setInstallFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setEmailInput(notificationEmail);
@@ -56,14 +79,16 @@ export function Settings() {
     setSendingTest(true);
     setFeedback(null);
     try {
-      // Save latest email first if changed
       if (
         emailInput.trim() !== notificationEmail ||
         enabledInput !== emailNotificationsEnabled
       ) {
         const saveRes = await updateEmailSettings(emailInput, enabledInput);
         if (!saveRes.ok) {
-          showFeedback("error", saveRes.error || "يرجى إدخال بريد إلكتروني صحيح.");
+          showFeedback(
+            "error",
+            saveRes.error || "يرجى إدخال بريد إلكتروني صحيح."
+          );
           return;
         }
       }
@@ -74,15 +99,80 @@ export function Settings() {
           `تم إرسال إيميل تجريبي إلى ${emailInput.trim()} بنجاح.`
         );
       } else {
-        showFeedback(
-          "error",
-          res.error || "تعذّر إرسال الإيميل التجريبي."
-        );
+        showFeedback("error", res.error || "تعذّر إرسال الإيميل التجريبي.");
       }
     } finally {
       setSendingTest(false);
     }
   }
+
+  async function handleToggleDesktopNotifications(nextChecked: boolean) {
+    setDesktopNotifFeedback(null);
+    if (!nextChecked) {
+      setDesktopNotifEnabled(false);
+      setDesktopNotificationsPreference(false);
+      setDesktopNotifFeedback("تم إيقاف إشعارات سطح المكتب مؤقتاً.");
+      return;
+    }
+
+    if (notifPermission === "unsupported") {
+      setDesktopNotifFeedback("المتصفح الحالي لا يدعم إشعارات سطح المكتب.");
+      return;
+    }
+
+    if (notifPermission === "denied") {
+      setDesktopNotifFeedback(
+        "الإشعارات محظورة من إعدادات المتصفح — يرجى السماح بها من شريط العنوان."
+      );
+      return;
+    }
+
+    if (notifPermission === "default") {
+      const result = await requestDesktopNotificationPermission();
+      setNotifPermission(result);
+      if (result === "granted") {
+        setDesktopNotifEnabled(true);
+        setDesktopNotificationsPreference(true);
+        setDesktopNotifFeedback("تم تفعيل إشعارات سطح المكتب بنجاح.");
+      } else {
+        setDesktopNotifEnabled(false);
+        setDesktopNotifFeedback("لم يتم منح إذن إشعارات المتصفح.");
+      }
+      return;
+    }
+
+    setDesktopNotifEnabled(true);
+    setDesktopNotificationsPreference(true);
+    setDesktopNotifFeedback("تم تفعيل إشعارات سطح المكتب بنجاح.");
+  }
+
+  function handleTestDesktopNotification() {
+    const sent = showDesktopNotification({
+      title: "إشعار تجريبي — دكان AI",
+      body: "إشعارات سطح المكتب تعمل بنجاح! ستصلك تنبيهات الطلبات والرسائل فوراً.",
+      route: "/orders",
+      tag: "dokkan-test-notif",
+    });
+    setDesktopNotifFeedback(
+      sent
+        ? "تم إرسال إشعار سطح مكتب تجريبي."
+        : "يرجى تفعيل إذن الإشعارات أولاً لإرسال الإشعار التجريبي."
+    );
+  }
+
+  async function handleDesktopPwaInstall() {
+    setInstallFeedback(null);
+    const result = await promptInstall();
+    if (result === "accepted") {
+      setInstallFeedback("تم تثبيت تطبيق دكان AI على سطح المكتب بنجاح.");
+    } else if (result === "unavailable") {
+      setInstallFeedback(
+        "يمكنك التثبيت من أيقونة التثبيت في شريط العنوان بالمتصفح (Chrome / Edge)."
+      );
+    }
+  }
+
+  const desktopActive = notifPermission === "granted" && desktopNotifEnabled;
 
   return (
     <div className="flex flex-col gap-5 flex-1">
@@ -92,13 +182,14 @@ export function Settings() {
           الإعدادات
         </h1>
         <p className="font-body text-body-md text-ink/85 mt-1">
-          أدر إعدادات متجرك وتنبيهات الطلبات الفورية عبر البريد الإلكتروني
+          أدر إعدادات متجرك في دكان AI، تنبيهات البريد الإلكتروني، إشعارات سطح
+          المكتب، وتثبيت التطبيق
         </p>
       </div>
 
       <StaggerSection className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Email Notifications Card */}
-        <StaggerCard className="lg:col-span-8 rounded-lg liquid-glass p-6 flex flex-col gap-5">
+        <StaggerCard className="lg:col-span-7 rounded-lg liquid-glass p-6 flex flex-col gap-5">
           <div className="flex items-start justify-between gap-3 border-b border-outline/35 pb-4">
             <div className="flex items-center gap-3">
               <span className="w-11 h-11 rounded-full bg-emerald-start/15 text-success-text flex items-center justify-center shrink-0">
@@ -114,14 +205,18 @@ export function Settings() {
                   إشعارات البريد الإلكتروني
                 </h2>
                 <p className="font-body text-body-sm text-ink-muted mt-0.5">
-                  استلم تنبيهاً فورياً بتفاصيل كل طلب جديد في متجر «{storeName}»
-                  (رقم الطلب، العميل، المنتجات، والإجمالي بالدينار الأردني).
+                  استلم تنبيهاً فورياً بتفاصيل كل طلب جديد في متجر «
+                  {storeName || "دكان AI"}» (رقم الطلب، العميل، المنتجات،
+                  والإجمالي بالدينار الأردني).
                 </p>
               </div>
             </div>
           </div>
 
-          <form onSubmit={(e) => void handleSave(e)} className="flex flex-col gap-4">
+          <form
+            onSubmit={(e) => void handleSave(e)}
+            className="flex flex-col gap-4"
+          >
             <div>
               <label
                 htmlFor="notification-email"
@@ -227,38 +322,130 @@ export function Settings() {
           </form>
         </StaggerCard>
 
-        {/* Automation Status Side Card */}
-        <StaggerCard className="lg:col-span-4 rounded-lg liquid-glass p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-full bg-sky/15 text-sky flex items-center justify-center shrink-0">
+        {/* Right Column: Desktop Notifications + Single Desktop PWA Install Card */}
+        <div className="lg:col-span-5 flex flex-col gap-4">
+          {/* Desktop / Browser Notifications Card */}
+          <StaggerCard className="rounded-lg liquid-glass p-5 flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-10 h-10 rounded-full bg-sky/15 text-sky flex items-center justify-center shrink-0">
+                  <span
+                    className="material-symbols-outlined text-[20px]"
+                    aria-hidden="true"
+                  >
+                    notifications_active
+                  </span>
+                </span>
+                <div>
+                  <h3 className="font-title text-title-md text-ink">
+                    إشعارات سطح المكتب
+                  </h3>
+                  <p className="font-body text-label-sm text-ink-muted">
+                    تنبيهات فورية للطلبات الجديدة ورسائل عملاء إنستغرام
+                  </p>
+                </div>
+              </div>
               <span
-                className="material-symbols-outlined text-[19px]"
-                aria-hidden="true"
+                className={`rounded-full px-2.5 py-0.5 font-label text-label-sm shrink-0 ${
+                  desktopActive
+                    ? "bg-success/15 text-success-text"
+                    : notifPermission === "denied"
+                      ? "bg-danger/12 text-danger-text"
+                      : "bg-surface-variant text-ink-muted"
+                }`}
               >
-                bolt
+                {desktopActive
+                  ? "مفعّلة"
+                  : notifPermission === "denied"
+                    ? "محظورة"
+                    : "متوقفة"}
               </span>
-            </span>
-            <h3 className="font-title text-title-md text-ink">
-              كيف تعمل التنبيهات؟
-            </h3>
-          </div>
-          <ul className="space-y-2.5 font-body text-body-sm text-ink-muted leading-relaxed">
-            <li className="flex items-start gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-start mt-2 shrink-0" />
-              <span>
-                يُرسل تنبيه فوري منسّق بالعربية (RTL) عبر سير عمل n8n المخصص{" "}
-                <strong className="text-ink">Matjari - Order Email Alerts</strong>.
+            </div>
+
+            <label className="inline-flex items-center justify-between gap-3 rounded-md bg-surface-container/75 border border-outline/40 px-3.5 py-2.5 cursor-pointer">
+              <span className="font-label text-label-md text-ink">
+                تفعيل إشعارات المتصفح الفورية
               </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-start mt-2 shrink-0" />
-              <span>
-                يتضمن الإيميل رقم الطلب، بيانات العميل، جدول المنتجات، والإجمالي
-                بالدينار الأردني مع رابط مباشر لصفحة الطلبات.
-              </span>
-            </li>
-          </ul>
-        </StaggerCard>
+              <input
+                type="checkbox"
+                checked={desktopActive}
+                onChange={(e) =>
+                  void handleToggleDesktopNotifications(e.target.checked)
+                }
+                className="sr-only peer"
+              />
+              <span className="w-10 h-5 rounded-full bg-outline peer-checked:bg-success relative transition-colors shrink-0 after:content-[''] after:absolute after:top-0.5 after:right-0.5 after:w-4 after:h-4 after:rounded-full after:bg-surface-container after:transition-transform peer-checked:after:-translate-x-5" />
+            </label>
+
+            {desktopActive && (
+              <button
+                type="button"
+                onClick={handleTestDesktopNotification}
+                className="self-start inline-flex items-center gap-1.5 rounded-full bg-surface-container/90 border border-outline/50 px-4 py-1.5 font-label text-label-sm text-ink hover:bg-surface-container transition-colors"
+              >
+                <span
+                  className="material-symbols-outlined text-[15px]"
+                  aria-hidden="true"
+                >
+                  notification_important
+                </span>
+                <span>تجربة إشعار سطح المكتب</span>
+              </button>
+            )}
+
+            {desktopNotifFeedback && (
+              <p className="font-body text-label-sm text-ink-muted leading-relaxed">
+                {desktopNotifFeedback}
+              </p>
+            )}
+          </StaggerCard>
+
+          {/* Single Desktop PWA Install Card (Auto-hidden once installed) */}
+          {!isInstalled && (
+            <StaggerCard className="rounded-lg liquid-glass p-5 flex flex-col gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-10 h-10 rounded-full bg-emerald-start/15 text-success-text flex items-center justify-center shrink-0">
+                  <span
+                    className="material-symbols-outlined text-[20px]"
+                    aria-hidden="true"
+                  >
+                    install_desktop
+                  </span>
+                </span>
+                <div>
+                  <h3 className="font-title text-title-md text-ink">
+                    تطبيق دكان AI لسطح المكتب
+                  </h3>
+                  <p className="font-body text-label-sm text-ink-muted">
+                    افتح لوحة متجرك كتطبيق مستقل وسريع بدون أشرطة المتصفح
+                  </p>
+                </div>
+              </div>
+
+              <motion.button
+                type="button"
+                whileTap={reduced ? undefined : { scale: 0.97 }}
+                onClick={() => void handleDesktopPwaInstall()}
+                title={canInstall ? "تثبيت على سطح المكتب الآن" : "تثبيت على سطح المكتب"}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary text-on-primary px-5 py-2.5 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors"
+              >
+                <span
+                  className="material-symbols-outlined text-[18px]"
+                  aria-hidden="true"
+                >
+                  download
+                </span>
+                <span>تثبيت على سطح المكتب</span>
+              </motion.button>
+
+              {installFeedback && (
+                <p className="font-body text-label-sm text-ink-muted leading-relaxed">
+                  {installFeedback}
+                </p>
+              )}
+            </StaggerCard>
+          )}
+        </div>
       </StaggerSection>
     </div>
   );

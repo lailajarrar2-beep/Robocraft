@@ -492,7 +492,7 @@ export function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4 px-1">
         <div>
           <h1 className="font-display text-display-lg-mobile md:text-display-lg text-ink">
-            صباح الخير، متجري
+            صباح الخير، دكان AI
           </h1>
           <p className="font-body text-body-md text-ink-muted mt-0.5">
             تابع طلبات إنستغرام، صافي الأرباح، وقرارات المستشار الذكي المبنية على

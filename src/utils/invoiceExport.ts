@@ -18,7 +18,7 @@ export async function exportOrderInvoiceExcel(
     order.paymentMethod === "cod" ? "الدفع عند الاستلام" : "تحويل CliQ";
 
   const rows: (string | number)[][] = [
-    [`فاتورة طلب — ${storeName || "متجري"}`],
+    [`فاتورة طلب — ${storeName || "دكان AI"}`],
     [],
     ["رقم الفاتورة", `#${order.orderNumber}`, "التاريخ", order.displayDate],
     ["طريقة الدفع", paymentLabel, "الوقت", order.displayTime],
@@ -65,5 +65,5 @@ export async function exportOrderInvoiceExcel(
   XLSX.utils.book_append_sheet(wb, ws, "فاتورة الطلب");
 
   const safeNumber = order.orderNumber.replace(/[^A-Za-z0-9_-]/g, "");
-  XLSX.writeFile(wb, `Matjari-Invoice-${safeNumber || "order"}.xlsx`);
+  XLSX.writeFile(wb, `DokkanAI-Invoice-${safeNumber || "order"}.xlsx`);
 }

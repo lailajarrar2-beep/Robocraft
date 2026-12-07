@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "../components/AuthContext";
 import { useOrderAlerts } from "../hooks/useOrderAlerts";
+import { DOKKAN_NAVIGATE_EVENT } from "../utils/desktopNotifications";
 import {
   SPRING_PILL,
   SPRING_POPOVER,
@@ -102,6 +103,22 @@ export function AppShell() {
     setQuickOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    function handleDesktopNotifNavigate(event: Event) {
+      const route = (event as CustomEvent<{ route?: string }>).detail?.route;
+      if (route) {
+        navigate(route);
+      }
+    }
+    window.addEventListener(DOKKAN_NAVIGATE_EVENT, handleDesktopNotifNavigate);
+    return () => {
+      window.removeEventListener(
+        DOKKAN_NAVIGATE_EVENT,
+        handleDesktopNotifNavigate
+      );
+    };
+  }, [navigate]);
+
   async function handleLogout() {
     await signOut();
     navigate("/login", { replace: true });
@@ -116,9 +133,7 @@ export function AppShell() {
     setCommandText("");
   }
 
-  const merchantLabel = user?.email?.split("@")[0]
-    ? "متجري"
-    : "متجري";
+  const merchantLabel = "دكان AI";
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface text-ink font-body">
@@ -146,7 +161,7 @@ export function AppShell() {
           <div className="flex items-center gap-2.5 shrink-0">
             <img
               src="/images/merchant-avatar.jpg"
-              alt="متجري"
+              alt="دكان AI"
               className="w-8 h-8 rounded-full object-cover border border-surface-container/60 shadow-sm bg-emerald-start/30"
               onError={(e) => {
                 e.currentTarget.style.display = "none";

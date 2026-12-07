@@ -428,13 +428,13 @@ export function Orders() {
               {/* Store & Invoice Header (Instagram-Only Scope) */}
               <header className="flex items-start justify-between border-b border-outline/35 pb-4">
                 <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-full bg-coral text-on-primary flex items-center justify-center font-headline text-title-md shadow-sm">
-                    م
-                  </span>
-                  <div>
-                    <h2 className="font-title text-title-md text-ink">
-                      متجري — عمّان
-                    </h2>
+                    <span className="w-10 h-10 rounded-full bg-coral text-on-primary flex items-center justify-center font-headline text-title-md shadow-sm">
+                      د
+                    </span>
+                    <div>
+                      <h2 className="font-title text-title-md text-ink">
+                        {storeName || "دكان AI"} — عمّان
+                      </h2>
                     <p className="font-body text-label-sm text-ink-muted">
                       بوت إنستغرام الذكي
                     </p>
