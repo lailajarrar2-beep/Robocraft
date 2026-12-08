@@ -92,6 +92,16 @@
     box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
   }
 
+  .dukkan-ambient-backdrop {
+    background-color: #f5efe6;
+    background-image:
+      radial-gradient(ellipse 62% 58% at 88% 12%, rgba(0, 184, 148, 0.19), transparent 62%),
+      radial-gradient(ellipse 56% 54% at 10% 88%, rgba(232, 196, 152, 0.34), transparent 64%),
+      radial-gradient(ellipse 48% 48% at 22% 16%, rgba(255, 255, 255, 0.88), transparent 60%),
+      radial-gradient(ellipse 52% 48% at 78% 86%, rgba(0, 155, 125, 0.13), transparent 64%),
+      radial-gradient(ellipse 42% 42% at 50% 48%, rgba(245, 239, 230, 0.72), transparent 72%);
+  }
+
   .emerald-striped {
     background-image: repeating-linear-gradient(
       -45deg,

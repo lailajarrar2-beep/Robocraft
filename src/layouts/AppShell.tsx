@@ -137,32 +137,22 @@ export function AppShell() {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface text-ink font-body">
-      {/* Crisp Self-Hosted Studio Backdrop */}
+      {/* Pure Warm Ambient Mesh Backdrop — enhances liquid-glass transparency */}
       <div
-        className="fixed inset-0 pointer-events-none select-none bg-gradient-to-br from-[#F5EFE6] via-[#EDE3D5] to-[#E3D5C3]"
+        className="fixed inset-0 pointer-events-none select-none dukkan-ambient-backdrop"
         aria-hidden="true"
-      >
-        <img
-          src="/images/studio-backdrop.jpg"
-          alt=""
-          className="w-full h-full object-cover"
-          onError={(e) => {
-            e.currentTarget.style.display = "none";
-          }}
-        />
-        <div className="absolute inset-0 bg-[#F5EFE6]/12" />
-      </div>
+      />
 
       {/* Main Spatial Viewport */}
       <div className="relative z-10 min-h-screen max-w-[1320px] mx-auto px-3.5 sm:px-6 pt-4 sm:pt-5 pb-6 flex flex-col gap-4">
         {/* Unified Top Spatial Glass Bar */}
         <header className="w-full rounded-full liquid-glass-dark px-3 py-1.5 flex items-center justify-between gap-3 sm:gap-4 relative z-40">
-          {/* Right (RTL Start): Avatar + Greeting */}
+          {/* Right (RTL Start): Brand Mascot Avatar + Greeting */}
           <div className="flex items-center gap-2.5 shrink-0">
             <img
-              src="/images/merchant-avatar.jpg"
+              src="/images/dukkan-avatar.png"
               alt="دكان AI"
-              className="w-8 h-8 rounded-full object-cover border border-surface-container/60 shadow-sm bg-emerald-start/30"
+              className="w-9 h-9 rounded-full object-cover border border-surface-container/60 shadow-sm bg-surface"
               onError={(e) => {
                 e.currentTarget.style.display = "none";
               }}

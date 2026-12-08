@@ -206,8 +206,8 @@ export function showDesktopNotification(
   try {
     const notif = new window.Notification(payload.title, {
       body: payload.body,
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: "/icons/dukkan-icon-192.png",
+      badge: "/icons/dukkan-icon-192.png",
       dir: "rtl",
       lang: "ar",
       tag: payload.tag,

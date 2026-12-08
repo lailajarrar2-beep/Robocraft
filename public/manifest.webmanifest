@@ -1,5 +1,5 @@
 {
-  "name": "دكان AI — Dokkan AI",
+  "name": "دكان AI — DUKKAN",
   "short_name": "دكان AI",
   "description": "لوحة التاجر الذكية لإدارة طلبات ومحادثات متجرك على إنستغرام",
   "lang": "ar",
@@ -12,13 +12,13 @@
   "theme_color": "#18181B",
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "/icons/dukkan-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/dukkan-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

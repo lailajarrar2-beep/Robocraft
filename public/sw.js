@@ -1,5 +1,5 @@
 // Dokkan AI (دكان AI) Service Worker — Background Web Push + PWA installability
-const SW_VERSION = "dokkan-ai-v2";
+const SW_VERSION = "dokkan-ai-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -32,8 +32,8 @@ self.addEventListener("push", (event) => {
     body: "لديك تحديث جديد في متجرك.",
     route: "/orders",
     tag: `dokkan-bg-${Date.now()}`,
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
+    icon: "/icons/dukkan-icon-192.png",
+    badge: "/icons/dukkan-icon-192.png",
   };
 
   if (event.data) {
