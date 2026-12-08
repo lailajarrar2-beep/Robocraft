@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "../components/AuthContext";
 import { useStoreData } from "../context/StoreDataContext";
-import { getOrderTotals } from "../utils/analytics";
+import { getAmmanTodayWeekIndex, getOrderTotals } from "../utils/analytics";
 import {
   fetchTodayInsight,
   invokeAdvisor,
@@ -142,6 +142,24 @@ function renderReportBulletLine(
   return renderHighlightedSegment(line, pillClass, `${keyPrefix}-full`);
 }
 
+function computeNiceYAxisMax(maxRevenue: number): number {
+  const raw = Math.max(20, maxRevenue * 1.25);
+  if (raw <= 20) return 20;
+  if (raw <= 40) return 40;
+  if (raw <= 80) return 80;
+  if (raw <= 100) return 100;
+  if (raw <= 200) return 200;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = magnitude / 2;
+  const rounded = Math.ceil(raw / step) * step;
+  return Math.ceil(rounded / 4) * 4;
+}
+
+function formatBarJod(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return Number.isInteger(safe) ? String(safe) : safe.toFixed(2);
+}
+
 export function Dashboard() {
   const { session, loading: authLoading } = useAuth();
   const {
@@ -157,7 +175,7 @@ export function Dashboard() {
   const reduced = useReducedMotion();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(5);
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(null);
   const [topPeriod, setTopPeriod] = useState<TopProductPeriod>("week");
   const [report, setReport] = useState<DailyExecutiveReportState | null>(null);
   const [insightNotice, setInsightNotice] = useState<string | null>(null);
@@ -451,12 +469,27 @@ export function Dashboard() {
       .slice(0, 6);
   }, [orders, searchQuery]);
 
-  const maxWeeklyRevenue = useMemo(
-    () => Math.max(400, ...weeklySeries.map((pt) => pt.revenue)),
-    [weeklySeries]
-  );
+  const maxWeeklyRevenue = useMemo(() => {
+    const peak = weeklySeries.reduce((acc, pt) => Math.max(acc, pt.revenue), 0);
+    return computeNiceYAxisMax(peak);
+  }, [weeklySeries]);
 
-  const activeBar = weeklySeries[selectedDayIdx] ?? weeklySeries[0];
+  const defaultDayIdx = useMemo(() => {
+    const todayIdx = getAmmanTodayWeekIndex();
+    if (weeklySeries[todayIdx] && weeklySeries[todayIdx].revenue > 0) {
+      return todayIdx;
+    }
+    for (let i = Math.min(todayIdx, weeklySeries.length - 1); i >= 0; i -= 1) {
+      if (weeklySeries[i]?.revenue > 0) return i;
+    }
+    for (let i = weeklySeries.length - 1; i >= 0; i -= 1) {
+      if (weeklySeries[i]?.revenue > 0) return i;
+    }
+    return todayIdx;
+  }, [weeklySeries]);
+
+  const activeDayIdx = selectedDayIdx ?? defaultDayIdx;
+  const activeBar = weeklySeries[activeDayIdx] ?? weeklySeries[0];
 
   const statusMeta = {
     confirmed: {
@@ -733,10 +766,10 @@ export function Dashboard() {
                 className="absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-primary text-on-primary px-3 py-1 shadow-md flex items-center gap-1.5 z-10 whitespace-nowrap"
               >
                 <span className="font-label text-label-sm tabular-nums">
-                  {activeBar.revenue.toFixed(0)} د.أ
+                  {formatBarJod(activeBar.revenue)} د.أ
                 </span>
                 <span className="text-emerald-start font-label text-label-sm tabular-nums">
-                  (ربح {activeBar.profit.toFixed(0)})
+                  (ربح {formatBarJod(activeBar.profit)})
                 </span>
                 <span className="font-body text-label-sm text-on-primary/75">
                   • {activeBar.day}
@@ -753,16 +786,25 @@ export function Dashboard() {
             </div>
 
             {weeklySeries.map((pt, idx) => {
-              const revPct = Math.max(
-                14,
-                Math.min(100, (pt.revenue / maxWeeklyRevenue) * 100)
-              );
-              const profitPct = Math.max(
-                8,
-                Math.min(revPct - 4, (pt.profit / maxWeeklyRevenue) * 100)
-              );
-              const cogsPct = Math.max(6, revPct - profitPct);
-              const isSelected = idx === selectedDayIdx;
+              const hasSales = pt.revenue > 0;
+              const revPct = hasSales
+                ? Math.max(8, Math.min(100, (pt.revenue / maxWeeklyRevenue) * 100))
+                : 0;
+              const profitPct =
+                hasSales && pt.profit > 0
+                  ? Math.max(
+                      4,
+                      Math.min(revPct, (pt.profit / maxWeeklyRevenue) * 100)
+                    )
+                  : 0;
+              const rawCogsPct = Math.max(0, revPct - profitPct);
+              const cogsPct =
+                hasSales && rawCogsPct > 0 ? Math.max(3, rawCogsPct) : 0;
+              const adjustedProfitPct =
+                hasSales && cogsPct > 0
+                  ? Math.max(0, Math.min(profitPct, 100 - cogsPct))
+                  : profitPct;
+              const isSelected = idx === activeDayIdx;
 
               return (
                 <button
@@ -772,39 +814,61 @@ export function Dashboard() {
                   onMouseEnter={() => setSelectedDayIdx(idx)}
                   className="flex-1 flex flex-col items-center gap-2 h-full justify-end group focus:outline-none"
                 >
-                  <div className="w-full max-w-5 flex flex-col gap-1 items-center justify-end h-full">
-                    <motion.div
-                      initial={reduced ? undefined : { scaleY: 0 }}
-                      animate={{ scaleY: 1 }}
-                      transition={{
-                        duration: 0.55,
-                        delay: idx * 0.05,
-                        ease: [0.2, 0, 0, 1],
-                      }}
-                      style={{
-                        height: `${cogsPct}%`,
-                        transformOrigin: "bottom",
-                      }}
-                      className="w-full rounded-t-sm emerald-striped opacity-90 group-hover:opacity-100 transition-opacity"
-                    />
-                    <motion.div
-                      initial={reduced ? undefined : { scaleY: 0 }}
-                      animate={{ scaleY: 1 }}
-                      transition={{
-                        duration: 0.55,
-                        delay: idx * 0.05 + 0.06,
-                        ease: [0.2, 0, 0, 1],
-                      }}
-                      style={{
-                        height: `${profitPct}%`,
-                        transformOrigin: "bottom",
-                      }}
-                      className={`w-full rounded-b-sm transition-colors ${
-                        isSelected
-                          ? "bg-primary"
-                          : "bg-charcoal/70 group-hover:bg-primary"
-                      }`}
-                    />
+                  <div className="w-full max-w-5 flex flex-col gap-0.5 items-center justify-end h-full">
+                    {hasSales ? (
+                      <>
+                        {cogsPct > 0 && (
+                          <motion.div
+                            initial={reduced ? undefined : { scaleY: 0 }}
+                            animate={{ scaleY: 1 }}
+                            transition={{
+                              duration: 0.55,
+                              delay: idx * 0.05,
+                              ease: [0.2, 0, 0, 1],
+                            }}
+                            style={{
+                              height: `${cogsPct}%`,
+                              transformOrigin: "bottom",
+                            }}
+                            className={`w-full emerald-striped opacity-90 group-hover:opacity-100 transition-opacity ${
+                              adjustedProfitPct > 0
+                                ? "rounded-t-sm"
+                                : "rounded-sm"
+                            }`}
+                          />
+                        )}
+                        {adjustedProfitPct > 0 && (
+                          <motion.div
+                            initial={reduced ? undefined : { scaleY: 0 }}
+                            animate={{ scaleY: 1 }}
+                            transition={{
+                              duration: 0.55,
+                              delay: idx * 0.05 + 0.06,
+                              ease: [0.2, 0, 0, 1],
+                            }}
+                            style={{
+                              height: `${adjustedProfitPct}%`,
+                              transformOrigin: "bottom",
+                            }}
+                            className={`w-full transition-colors ${
+                              cogsPct > 0 ? "rounded-b-sm" : "rounded-sm"
+                            } ${
+                              isSelected
+                                ? "bg-primary"
+                                : "bg-charcoal/75 group-hover:bg-primary"
+                            }`}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <div
+                        className={`w-full h-[3px] rounded-full transition-colors ${
+                          isSelected
+                            ? "bg-primary/50"
+                            : "bg-outline/45 group-hover:bg-outline/75"
+                        }`}
+                      />
+                    )}
                   </div>
                   <span
                     className={`font-label text-label-sm transition-colors ${

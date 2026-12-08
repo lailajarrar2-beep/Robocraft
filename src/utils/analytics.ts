@@ -184,24 +184,92 @@ const WEEK_DAYS: Order["dayOfWeek"][] = [
   "جمعة",
 ];
 
+const AMMAN_PARTS_FMT = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Amman",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  weekday: "short",
+});
+
+const AMMAN_WEEKDAY_TO_SAT_INDEX: Record<string, number> = {
+  Sat: 0,
+  Sun: 1,
+  Mon: 2,
+  Tue: 3,
+  Wed: 4,
+  Thu: 5,
+  Fri: 6,
+};
+
+function getAmmanCalendarInfo(date: Date): {
+  utcDayMs: number;
+  satWeekIndex: number;
+} | null {
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = AMMAN_PARTS_FMT.formatToParts(date);
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let weekday = "";
+  for (const p of parts) {
+    if (p.type === "year") year = Number(p.value);
+    else if (p.type === "month") month = Number(p.value);
+    else if (p.type === "day") day = Number(p.value);
+    else if (p.type === "weekday") weekday = p.value;
+  }
+  const satWeekIndex = AMMAN_WEEKDAY_TO_SAT_INDEX[weekday];
+  if (!year || !month || !day || satWeekIndex === undefined) return null;
+  return {
+    utcDayMs: Date.UTC(year, month - 1, day),
+    satWeekIndex,
+  };
+}
+
+export function getAmmanTodayWeekIndex(reference: Date = new Date()): number {
+  return getAmmanCalendarInfo(reference)?.satWeekIndex ?? 0;
+}
+
 export function computeWeeklySeries(
   orders: Order[],
-  products: Product[]
+  products: Product[],
+  reference: Date = new Date()
 ): WeeklyBarPoint[] {
   const productMap = new Map(products.map((p) => [p.id, p]));
-  const buckets = new Map<
-    string,
-    { revenue: number; profit: number; cogs: number; ordersCount: number }
-  >();
+  const buckets = WEEK_DAYS.map((day) => ({
+    day,
+    revenue: 0,
+    profit: 0,
+    cogs: 0,
+    ordersCount: 0,
+  }));
 
-  for (const day of WEEK_DAYS) {
-    buckets.set(day, { revenue: 0, profit: 0, cogs: 0, ordersCount: 0 });
-  }
+  const todayAmman = getAmmanCalendarInfo(reference);
+  const DAY_MS = 86_400_000;
+  const weekStartUtcMs = todayAmman
+    ? todayAmman.utcDayMs - todayAmman.satWeekIndex * DAY_MS
+    : null;
+  const weekEndUtcMs =
+    weekStartUtcMs !== null ? weekStartUtcMs + 6 * DAY_MS : null;
 
   for (const order of orders) {
     if (order.status === "cancelled") continue;
-    const bucket = buckets.get(order.dayOfWeek);
+
+    const orderAmman = getAmmanCalendarInfo(new Date(order.createdAt));
+    if (!orderAmman) continue;
+
+    if (
+      weekStartUtcMs !== null &&
+      weekEndUtcMs !== null &&
+      (orderAmman.utcDayMs < weekStartUtcMs ||
+        orderAmman.utcDayMs > weekEndUtcMs)
+    ) {
+      continue;
+    }
+
+    const bucket = buckets[orderAmman.satWeekIndex];
     if (!bucket) continue;
+
     const totals = getOrderTotals(order, productMap);
     bucket.revenue += totals.subtotal;
     bucket.profit += totals.netProfit;
@@ -209,16 +277,13 @@ export function computeWeeklySeries(
     bucket.ordersCount += 1;
   }
 
-  return WEEK_DAYS.map((day) => {
-    const b = buckets.get(day)!;
-    return {
-      day,
-      revenue: Number(b.revenue.toFixed(2)),
-      profit: Number(b.profit.toFixed(2)),
-      cogs: Number(b.cogs.toFixed(2)),
-      ordersCount: b.ordersCount,
-    };
-  });
+  return buckets.map((b) => ({
+    day: b.day,
+    revenue: Number(b.revenue.toFixed(2)),
+    profit: Number(b.profit.toFixed(2)),
+    cogs: Number(b.cogs.toFixed(2)),
+    ordersCount: b.ordersCount,
+  }));
 }
 
 export function computeCityBreakdown(
