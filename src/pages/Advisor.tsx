@@ -95,7 +95,7 @@ function StructuredAdvisorBento({
       <div className="rounded-md bg-surface-container border border-outline/35 p-4 shadow-sm">
         {structured.headline && (
           <div className="flex items-start gap-2.5 mb-2">
-            <span className="w-7 h-7 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky text-on-primary flex items-center justify-center shrink-0 mt-0.5">
+            <span className="w-7 h-7 rounded-full bg-gradient-to-tr from-emerald-deep via-emerald-start to-[#34D399] text-on-primary flex items-center justify-center shrink-0 mt-0.5">
               <span
                 className="material-symbols-outlined text-[15px]"
                 aria-hidden="true"
@@ -171,14 +171,14 @@ function StructuredAdvisorBento({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-title text-body-md text-ink">
               <span
-                className="material-symbols-outlined text-[16px] text-orb-indigo"
+                className="material-symbols-outlined text-[16px] text-emerald-deep"
                 aria-hidden="true"
               >
                 travel_explore
               </span>
               مقارنة أسعار السوق والمنافسين
             </span>
-            <span className="rounded-full bg-orb-purple/12 text-orb-indigo px-2 py-0.5 font-label text-label-sm">
+            <span className="rounded-full bg-emerald-start/12 text-emerald-deep px-2 py-0.5 font-label text-label-sm">
               بحث مباشر
             </span>
           </div>
@@ -583,7 +583,7 @@ export function Advisor() {
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3 py-1.5 font-label text-label-sm text-ink">
             <span
-              className="w-2 h-2 rounded-full bg-orb-purple"
+              className="w-2 h-2 rounded-full bg-emerald-deep"
               aria-hidden="true"
             />
             <span>بحث ويب مباشر</span>
@@ -705,7 +705,7 @@ export function Advisor() {
                       />
                       <span>{card.type}</span>
                     </span>
-                    <span className="font-label text-label-sm text-orb-indigo opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="font-label text-label-sm text-emerald-deep opacity-0 group-hover:opacity-100 transition-opacity">
                       ناقشها ←
                     </span>
                   </div>
@@ -731,7 +731,7 @@ export function Advisor() {
           <div className="flex items-center justify-between border-b border-outline/35 pb-3">
             <div className="flex items-center gap-2.5">
               <span
-                className="w-9 h-9 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_12px_rgba(139,92,246,0.5)] text-on-primary flex items-center justify-center shrink-0"
+                className="w-9 h-9 rounded-full bg-gradient-to-tr from-emerald-deep via-emerald-start to-[#34D399] shadow-[0_0_12px_rgba(0,184,148,0.45)] text-on-primary flex items-center justify-center shrink-0"
                 aria-hidden="true"
               >
                 <span className="material-symbols-outlined text-[19px]">
@@ -764,7 +764,7 @@ export function Advisor() {
           <div className="flex-1 overflow-y-auto max-h-[520px] flex flex-col gap-3.5 py-2 pr-0.5">
             {messages.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 py-8 px-4">
-                <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_24px_rgba(139,92,246,0.45)] flex items-center justify-center text-on-primary">
+                <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-emerald-deep via-emerald-start to-[#34D399] shadow-[0_0_24px_rgba(0,184,148,0.4)] flex items-center justify-center text-on-primary">
                   <span
                     className="material-symbols-outlined text-[28px]"
                     aria-hidden="true"
@@ -855,9 +855,9 @@ export function Advisor() {
                     className="self-start rounded-lg rounded-tr-sm bg-surface-container border border-surface-container px-4 py-3 flex items-center gap-2.5"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-orb-purple animate-bounce" />
-                      <span className="w-2 h-2 rounded-full bg-orb-indigo animate-bounce [animation-delay:120ms]" />
-                      <span className="w-2 h-2 rounded-full bg-sky animate-bounce [animation-delay:240ms]" />
+                      <span className="w-2 h-2 rounded-full bg-emerald-deep animate-bounce" />
+                      <span className="w-2 h-2 rounded-full bg-emerald-end animate-bounce [animation-delay:120ms]" />
+                      <span className="w-2 h-2 rounded-full bg-emerald-start animate-bounce [animation-delay:240ms]" />
                     </div>
                     <span className="font-label text-label-sm text-ink-muted">
                       جاري التحليل من بيانات المتجر والمصادر...

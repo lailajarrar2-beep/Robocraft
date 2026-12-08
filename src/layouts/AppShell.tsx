@@ -172,13 +172,13 @@ export function AppShell() {
             </div>
           </div>
 
-          {/* Center: Inner Frosted AI Command Bar with Glowing Purple Orb */}
+          {/* Center: Inner Frosted AI Command Bar with Glowing Emerald Orb */}
           <form
             onSubmit={handleCommandSubmit}
             className="hidden md:flex items-center gap-3 flex-1 max-w-[440px] rounded-full bg-primary/35 border border-surface-container/25 px-3.5 py-1.5 focus-within:border-surface-container/55 transition-colors"
           >
             <span
-              className="w-5 h-5 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_12px_rgba(139,92,246,0.75)] shrink-0"
+              className="w-5 h-5 rounded-full bg-gradient-to-tr from-emerald-deep via-emerald-start to-[#34D399] shadow-[0_0_12px_rgba(0,184,148,0.65)] shrink-0"
               aria-hidden="true"
             />
             <input

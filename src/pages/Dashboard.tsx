@@ -356,13 +356,13 @@ export function Dashboard() {
         badge: "رسائل الزبائن",
         icon: "mark_chat_unread",
         body: effectiveReport.marketingSummary,
-        borderClass: "border-orb-indigo/25",
-        iconBgClass: "bg-orb-purple/15 text-orb-indigo",
-        badgeClass: "bg-orb-purple/12 text-orb-indigo",
-        accentBarClass: "bg-orb-indigo",
-        bulletDotClass: "bg-orb-indigo",
+        borderClass: "border-emerald-start/25",
+        iconBgClass: "bg-emerald-start/15 text-emerald-deep",
+        badgeClass: "bg-emerald-start/12 text-emerald-deep",
+        accentBarClass: "bg-emerald-deep",
+        bulletDotClass: "bg-emerald-deep",
         metricPillClass:
-          "bg-orb-purple/12 border border-orb-indigo/25 text-orb-indigo",
+          "bg-emerald-start/12 border border-emerald-start/25 text-emerald-deep",
       },
       {
         id: "alerts",
@@ -890,7 +890,7 @@ export function Dashboard() {
         <StaggerCard className="lg:col-span-8 rounded-lg liquid-glass p-5 flex flex-col gap-4 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/30 pb-3.5">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-full bg-gradient-to-tr from-orb-indigo via-orb-purple to-sky shadow-[0_0_14px_rgba(139,92,246,0.45)] text-on-primary flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-deep via-emerald-start to-[#34D399] shadow-[0_0_14px_rgba(0,184,148,0.4)] text-on-primary flex items-center justify-center shrink-0">
                 <span
                   className="material-symbols-outlined text-[20px]"
                   aria-hidden="true"
@@ -915,7 +915,7 @@ export function Dashboard() {
                     </span>
                   )}
                   {autoRefreshingDaily && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-orb-purple/12 border border-orb-indigo/25 px-2.5 py-0.5 font-label text-label-sm text-orb-indigo">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-start/12 border border-emerald-start/25 px-2.5 py-0.5 font-label text-label-sm text-emerald-deep">
                       <span
                         className="material-symbols-outlined text-[13px] animate-spin"
                         aria-hidden="true"

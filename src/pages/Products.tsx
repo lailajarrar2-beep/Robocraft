@@ -911,7 +911,7 @@ export function Products() {
                           type="button"
                           onClick={() => handleLiveCompetitorLookup(product)}
                           title="بحث حي عن أسعار المنافسين في الأردن عبر المستشار الذكي"
-                          className="inline-flex items-center gap-1 rounded-full bg-orb-purple/12 hover:bg-orb-purple hover:text-on-primary border border-orb-purple/25 px-2.5 py-1 font-label text-label-sm text-orb-indigo transition-colors"
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-start/12 hover:bg-emerald-deep hover:text-on-primary border border-emerald-start/25 px-2.5 py-1 font-label text-label-sm text-emerald-deep transition-colors"
                         >
                           <span
                             className="material-symbols-outlined text-[14px]"
