@@ -1,0 +1,118 @@
+{
+  "name": "Matjari - Order Email Alerts",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "matjari-order-email-alert",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a553d3c2-bb7d-4410-ac76-7e8489e4e3c7",
+      "name": "Order Alert Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e074643b-5e4a-42bf-9f3f-cad9de330805"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first()?.json?.body ?? $input.first()?.json ?? {};\nconst toEmail = String(input.to_email ?? '').trim();\nif (!toEmail) {\n  throw new Error('Missing to_email in webhook payload');\n}\n\nconst isTest = Boolean(input.is_test);\nconst storeName = String(input.store_name ?? 'متجري');\nconst orderNumber = String(input.order_number ?? 'ORD-TEST');\nconst customerName = String(input.customer_name ?? 'عميل تجريبي');\nconst customerPhone = String(input.customer_phone ?? '—');\nconst customerCity = String(input.customer_city ?? 'عمّان');\nconst total = Number(input.total ?? 0).toFixed(2);\nconst ordersUrl = String(input.orders_url ?? 'https://matjari.app/orders');\nconst items = Array.isArray(input.items) ? input.items : [];\n\nconst esc = (v) => String(v ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\n\nconst rowsHtml = items.length > 0\n  ? items.map((it) => {\n      const qty = Number(it.quantity ?? 1);\n      const price = Number(it.unit_price ?? 0);\n      const lineTotal = (qty * price).toFixed(2);\n      return `<tr>\n        <td style=\"padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:right;\">${esc(it.product_name ?? 'منتج')}</td>\n        <td style=\"padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;\">${qty}</td>\n        <td style=\"padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:left;\">${price.toFixed(2)} د.أ</td>\n        <td style=\"padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:left;font-weight:600;\">${lineTotal} د.أ</td>\n      </tr>`;\n    }).join('')\n  : `<tr><td colspan=\"4\" style=\"padding:12px;text-align:center;color:#6b7280;\">طلب تجريبي للتحقق من إشعارات البريد الإلكتروني</td></tr>`;\n\nconst subject = isTest\n  ? `[تجريبي] تفعيل إشعارات الطلبات — ${storeName}`\n  : `طلب جديد #${orderNumber} بقيمة ${total} د.أ — ${storeName}`;\n\nconst html = `<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head><meta charset=\"UTF-8\"></head>\n<body style=\"margin:0;padding:24px;background:#f5efe6;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#18181b;direction:rtl;\">\n  <div style=\"max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e7e2da;\">\n    <div style=\"background:#18181b;color:#ffffff;padding:20px 24px;\">\n      <h1 style=\"margin:0;font-size:20px;\">${isTest ? 'إيميل تجريبي — إشعارات الطلبات' : 'طلب جديد في ' + esc(storeName)}</h1>\n      <p style=\"margin:6px 0 0;font-size:13px;opacity:0.85;\">رقم الطلب: #${esc(orderNumber)}</p>\n    </div>\n    <div style=\"padding:24px;\">\n      <div style=\"background:#f8f6f2;border-radius:12px;padding:14px 16px;margin-bottom:18px;font-size:14px;line-height:1.8;\">\n        <div><strong>العميل:</strong> ${esc(customerName)}</div>\n        <div><strong>الهاتف:</strong> <span dir=\"ltr\">${esc(customerPhone)}</span></div>\n        <div><strong>المدينة:</strong> ${esc(customerCity)}</div>\n      </div>\n      <table style=\"width:100%;border-collapse:collapse;font-size:14px;margin-bottom:18px;\">\n        <thead>\n          <tr style=\"background:#f3f4f6;color:#52525b;\">\n            <th style=\"padding:10px 12px;text-align:right;\">المنتج</th>\n            <th style=\"padding:10px 12px;text-align:center;\">الكمية</th>\n            <th style=\"padding:10px 12px;text-align:left;\">السعر</th>\n            <th style=\"padding:10px 12px;text-align:left;\">الإجمالي</th>\n          </tr>\n        </thead>\n        <tbody>${rowsHtml}</tbody>\n      </table>\n      <div style=\"display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:#ecfdf5;border-radius:12px;color:#065f46;font-size:16px;font-weight:700;margin-bottom:20px;\">\n        <span>الإجمالي النهائي:</span>\n        <span>${total} د.أ</span>\n      </div>\n      <div style=\"text-align:center;\">\n        <a href=\"${esc(ordersUrl)}\" style=\"display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:999px;font-weight:600;font-size:14px;\">عرض الطلب في متجري</a>\n      </div>\n    </div>\n  </div>\n</body>\n</html>`;\n\nreturn [{ json: { to_email: toEmail, subject, html, order_number: orderNumber, is_test: isTest } }];"
+      },
+      "id": "f40f6cd3-8e07-4789-9c31-0162be4b53fe",
+      "name": "Build RTL Arabic Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to_email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": true,
+          "senderName": "متجري — إشعارات الطلبات"
+        }
+      },
+      "id": "4e661e60-10ac-4886-bf56-8bfc8d4e0ea6",
+      "name": "Send Gmail Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "webhookId": "c50e1e93-ee37-4071-80ed-84e1ea45e011",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message_id: $json.id ?? null }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "af979708-655d-4749-a269-69e34d0f23ac",
+      "name": "Respond JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Order Alert Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build RTL Arabic Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build RTL Arabic Email": {
+      "main": [
+        [
+          {
+            "node": "Send Gmail Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Gmail Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate"
+  }
+}
