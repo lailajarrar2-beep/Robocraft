@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useStoreData } from "../context/StoreDataContext";
 import { getOrderTotals } from "../utils/analytics";
 import { exportOrderInvoiceExcel } from "../utils/invoiceExport";
-import type { OrderStatus, PaymentMethod } from "../types";
+import type { Order, OrderStatus, PaymentMethod } from "../types";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
   SPRING_PILL,
@@ -14,6 +14,82 @@ import {
 } from "../components/motion/SpatialMotion";
 
 type FilterKey = "active" | "confirmed" | "cancelled";
+
+function normalizeSearchText(raw: string): string {
+  return raw
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .trim()
+    .toLowerCase();
+}
+
+function getOrderFilterBucket(status: OrderStatus): FilterKey {
+  if (status === "pending") return "active";
+  if (status === "cancelled") return "cancelled";
+  return "confirmed";
+}
+
+function orderMatchesQuery(order: Order, normalizedQuery: string): boolean {
+  if (!normalizedQuery) return true;
+
+  // 1. Order number (e.g., 19, #19, ORD-19, #ORD-19, Arabic/English digits)
+  const rawOrderNum = normalizeSearchText(String(order.orderNumber ?? ""));
+  const orderNumDigits = rawOrderNum
+    .replace(/^#/, "")
+    .replace(/^ord[-_\s]*/i, "");
+  const queryOrderStripped = normalizedQuery
+    .replace(/^#/, "")
+    .replace(/^ord[-_\s]*/i, "");
+
+  if (
+    rawOrderNum.includes(normalizedQuery) ||
+    `#${rawOrderNum}`.includes(normalizedQuery) ||
+    `ord-${orderNumDigits}`.includes(normalizedQuery) ||
+    `#ord-${orderNumDigits}`.includes(normalizedQuery) ||
+    (queryOrderStripped.length > 0 &&
+      orderNumDigits.includes(queryOrderStripped))
+  ) {
+    return true;
+  }
+
+  // 2. Product name(s) inside order items
+  if (
+    order.items.some((item) =>
+      normalizeSearchText(item.productName ?? "").includes(normalizedQuery)
+    )
+  ) {
+    return true;
+  }
+
+  // 3. Customer name
+  if (
+    normalizeSearchText(order.customerName ?? "").includes(normalizedQuery)
+  ) {
+    return true;
+  }
+
+  // 4. Customer phone number (supports formatting / Arabic digits / local 07x vs +9627x)
+  const normalizedPhone = normalizeSearchText(order.customerPhone ?? "");
+  if (normalizedPhone.includes(normalizedQuery)) {
+    return true;
+  }
+  const isPhoneLikeQuery = /^[+\d\s()-]+$/.test(normalizedQuery);
+  if (isPhoneLikeQuery) {
+    const queryDigits = normalizedQuery.replace(/\D/g, "");
+    const queryDigitsNoZero = queryDigits.replace(/^0+/, "");
+    const phoneDigits = normalizedPhone.replace(/\D/g, "");
+    if (
+      queryDigits.length >= 3 &&
+      (phoneDigits.includes(queryDigits) ||
+        (queryDigitsNoZero.length >= 2 &&
+          phoneDigits.includes(queryDigitsNoZero)))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 export function Orders() {
   const {
@@ -30,6 +106,7 @@ export function Orders() {
   const reduced = useReducedMotion();
 
   const [filter, setFilter] = useState<FilterKey>("active");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string>(
     orders[0]?.id ?? ""
   );
@@ -70,19 +147,44 @@ export function Orders() {
     return { active, confirmed, cancelled };
   }, [orders]);
 
+  const normalizedSearchQuery = useMemo(
+    () => normalizeSearchText(searchQuery),
+    [searchQuery]
+  );
+
+  const searchMatchCounts = useMemo(() => {
+    const matched = { active: 0, confirmed: 0, cancelled: 0 };
+    if (!normalizedSearchQuery) return matched;
+    for (const o of orders) {
+      if (orderMatchesQuery(o, normalizedSearchQuery)) {
+        matched[getOrderFilterBucket(o.status)] += 1;
+      }
+    }
+    return matched;
+  }, [orders, normalizedSearchQuery]);
+
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      if (filter === "active") return o.status === "pending";
-      if (filter === "confirmed") {
-        return (
-          o.status === "confirmed" ||
-          o.status === "shipped" ||
-          o.status === "delivered"
-        );
-      }
-      return o.status === "cancelled";
+      if (getOrderFilterBucket(o.status) !== filter) return false;
+      return orderMatchesQuery(o, normalizedSearchQuery);
     });
-  }, [orders, filter]);
+  }, [orders, filter, normalizedSearchQuery]);
+
+  const otherTabSearchMatches = useMemo(() => {
+    if (!normalizedSearchQuery) return [];
+    const labels: Record<FilterKey, string> = {
+      active: "قيد المتابعة",
+      confirmed: "طلبات مؤكدة",
+      cancelled: "ملغي",
+    };
+    return (["active", "confirmed", "cancelled"] as FilterKey[])
+      .filter((key) => key !== filter && searchMatchCounts[key] > 0)
+      .map((key) => ({
+        id: key,
+        label: labels[key],
+        count: searchMatchCounts[key],
+      }));
+  }, [filter, normalizedSearchQuery, searchMatchCounts]);
 
   const selectedOrder =
     filteredOrders.find((o) => o.id === selectedOrderId) ?? filteredOrders[0];
@@ -357,26 +459,89 @@ export function Orders() {
             })}
           </div>
 
+          {/* Sleek RTL Client-Side Search Bar */}
+          <div className="relative">
+            <span
+              className="material-symbols-outlined text-[18px] text-ink-muted pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="search"
+              dir="rtl"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث برقم الطلب (مثل 19 أو ORD-19)، اسم المنتج، اسم الزبون، أو رقم الهاتف..."
+              aria-label="بحث في الطلبات"
+              className="w-full rounded-full bg-surface-container/80 border border-outline/45 pr-10 pl-9 py-2 font-body text-body-sm text-ink placeholder:text-ink-muted/85 focus:outline-none focus:border-primary/70 focus:bg-surface-container transition-colors [&::-webkit-search-cancel-button]:hidden"
+            />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="مسح البحث"
+                title="مسح البحث"
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-surface-variant/70 hover:bg-surface-variant text-ink-muted hover:text-ink flex items-center justify-center transition-colors font-label text-body-sm leading-none"
+              >
+                ×
+              </button>
+            )}
+          </div>
+
+          {/* Subtle cross-tab match hint when searching */}
+          {normalizedSearchQuery && otherTabSearchMatches.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 px-1 text-label-sm text-ink-muted">
+              <span>توجد نتائج أيضاً في:</span>
+              {otherTabSearchMatches.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilter(tab.id)}
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-container/90 hover:bg-primary hover:text-on-primary border border-outline/40 px-2.5 py-0.5 font-label text-label-sm text-ink transition-colors tabular-nums"
+                >
+                  <span>{tab.label}</span>
+                  <span className="opacity-80">({tab.count})</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex-1 flex flex-col gap-2 overflow-y-auto max-h-[520px]">
             {filteredOrders.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center py-12 text-center gap-2">
                 <span className="w-11 h-11 rounded-full bg-surface-container/80 text-ink-muted flex items-center justify-center">
                   <span className="material-symbols-outlined text-[22px]">
-                    receipt_long
+                    {normalizedSearchQuery ? "search_off" : "receipt_long"}
                   </span>
                 </span>
                 <p className="font-title text-body-md text-ink">
-                  {filter === "active"
-                    ? "لا توجد طلبات قيد المتابعة حالياً"
-                    : filter === "confirmed"
-                      ? "لا توجد طلبات مؤكدة بعد"
-                      : "لا توجد طلبات ملغاة"}
+                  {normalizedSearchQuery
+                    ? "لا توجد طلبات مطابقة للبحث"
+                    : filter === "active"
+                      ? "لا توجد طلبات قيد المتابعة حالياً"
+                      : filter === "confirmed"
+                        ? "لا توجد طلبات مؤكدة بعد"
+                        : "لا توجد طلبات ملغاة"}
                 </p>
                 <p className="font-body text-body-sm text-ink-muted">
-                  {filter === "active"
-                    ? "الطلبات الجديدة بانتظار التأكيد ستظهر هنا — والطلبات المؤكدة في تبويب «طلبات مؤكدة»."
-                    : "ستظهر الطلبات هنا فور تحديث حالتها."}
+                  {normalizedSearchQuery
+                    ? otherTabSearchMatches.length > 0
+                      ? "جرّب الانتقال للتبويب الآخر أعلاه أو تعديل عبارة البحث."
+                      : "جرّب البحث برقم الطلب أو اسم المنتج أو اسم الزبون أو رقم الهاتف."
+                    : filter === "active"
+                      ? "الطلبات الجديدة بانتظار التأكيد ستظهر هنا — والطلبات المؤكدة في تبويب «طلبات مؤكدة»."
+                      : "ستظهر الطلبات هنا فور تحديث حالتها."}
                 </p>
+                {normalizedSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="mt-1 rounded-full bg-surface-container/90 hover:bg-surface-container border border-outline/45 px-3.5 py-1 font-label text-label-sm text-ink transition-colors"
+                  >
+                    مسح البحث
+                  </button>
+                )}
               </div>
             ) : (
               filteredOrders.map((order) => {
