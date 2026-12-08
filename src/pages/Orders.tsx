@@ -592,63 +592,81 @@ export function Orders() {
 
         {/* RTL Left (54%): Crisp Invoice / Order Preview Sheet */}
         {selectedOrder && selectedTotals ? (
-          <article className="invoice-print-sheet rounded-lg liquid-glass p-6 flex flex-col justify-between gap-5 h-full">
+          <article className="invoice-print-sheet rounded-lg bg-[#FCFBF9]/95 backdrop-blur-md border border-zinc-200/80 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.14)] p-6 flex flex-col justify-between gap-5 h-full">
             <div className="flex flex-col gap-5">
               {/* Store & Invoice Header (Instagram-Only Scope) */}
-              <header className="flex items-start justify-between border-b border-outline/35 pb-4">
-                <div className="flex items-center gap-3">
-                    <span className="w-10 h-10 rounded-full bg-coral text-on-primary flex items-center justify-center font-headline text-title-md shadow-sm">
-                      د
-                    </span>
-                    <div>
-                      <h2 className="font-title text-title-md text-ink">
-                        {storeName || "دكان AI"} — عمّان
-                      </h2>
-                    <p className="font-body text-label-sm text-ink-muted">
+              <header className="flex items-start justify-between gap-4 border-b border-zinc-200/80 pb-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-11 h-11 rounded-full bg-coral text-on-primary flex items-center justify-center font-headline text-title-md shadow-sm shrink-0">
+                    د
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="font-title text-title-md font-bold text-zinc-900 truncate">
+                      {storeName || "دكان AI"} — عمّان
+                    </h2>
+                    <p className="font-body text-label-sm text-zinc-600 mt-0.5">
                       بوت إنستغرام الذكي
                     </p>
                   </div>
                 </div>
-                <div className="text-left">
-                  <span className="font-label text-label-sm text-ink-muted block">
+                <div className="text-left shrink-0">
+                  <span className="font-label text-label-sm text-zinc-600 block">
                     فاتورة الطلب
                   </span>
-                  <span className="font-title text-title-md text-ink tabular-nums">
+                  <span
+                    dir="ltr"
+                    className="inline-block font-title text-title-md font-bold text-zinc-900 tabular-nums tracking-tight mt-0.5"
+                  >
                     #{selectedOrder.orderNumber}
                   </span>
                 </div>
               </header>
 
-              {/* Customer & Dates Row */}
-              <div className="grid grid-cols-2 gap-4 text-body-sm">
-                <div>
-                  <span className="font-label text-label-sm text-ink-muted block mb-1">
+              {/* Customer & Order Info Card (2-Column Grid) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-zinc-50/90 rounded-2xl p-4 border border-zinc-200/70 text-body-sm">
+                <div className="flex flex-col gap-1 text-right">
+                  <span className="font-label text-label-sm text-zinc-600 mb-0.5">
                     بيانات العميل
                   </span>
-                  <p className="font-title text-body-md text-ink">
+                  <p className="font-title text-body-md font-semibold text-zinc-900">
                     {selectedOrder.customerName}
                   </p>
-                  <p className="text-ink-muted">
+                  <p className="text-zinc-600 leading-relaxed">
                     {selectedOrder.customerAddress}
                   </p>
-                  <p className="text-ink-muted tabular-nums" dir="ltr">
-                    {selectedOrder.customerPhone}
-                  </p>
+                  <div className="pt-0.5">
+                    <span
+                      dir="ltr"
+                      className="inline-block text-zinc-700 font-medium tabular-nums"
+                    >
+                      {selectedOrder.customerPhone}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-left">
-                  <div className="mb-2">
-                    <span className="font-label text-label-sm text-ink-muted block">
+
+                <div className="flex flex-col gap-2.5 sm:text-left sm:border-r sm:border-zinc-200/70 sm:pr-4">
+                  <span className="font-label text-label-sm text-zinc-600">
+                    تفاصيل الطلب
+                  </span>
+                  <div>
+                    <span className="font-label text-label-sm text-zinc-500 block">
                       تاريخ الطلب
                     </span>
-                    <span className="font-title text-body-md text-ink tabular-nums">
+                    <span className="font-title text-body-md font-semibold text-zinc-900 tabular-nums">
                       {selectedOrder.displayDate}
                     </span>
                   </div>
                   <div>
-                    <span className="font-label text-label-sm text-ink-muted block">
+                    <span className="font-label text-label-sm text-zinc-500 block mb-1">
                       طريقة الدفع
                     </span>
-                    <span className="font-title text-body-md text-ink">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-label text-label-sm font-semibold border ${
+                        selectedOrder.paymentMethod === "cliq"
+                          ? "bg-sky/10 text-sky border-sky/25"
+                          : "bg-zinc-200/70 text-zinc-800 border-zinc-300/70"
+                      }`}
+                    >
                       {selectedOrder.paymentMethod === "cod"
                         ? "الدفع عند الاستلام"
                         : "تحويل CliQ"}
@@ -658,56 +676,58 @@ export function Orders() {
               </div>
 
               {/* Itemized Invoice Table */}
-              <div className="border-t border-outline/35 pt-3">
-                <div className="grid grid-cols-12 text-label-sm text-ink-muted pb-2 border-b border-outline/25">
-                  <span className="col-span-6">المنتج</span>
-                  <span className="col-span-2 text-center">الكمية</span>
-                  <span className="col-span-2 text-left">السعر</span>
-                  <span className="col-span-2 text-left">الإجمالي</span>
-                </div>
-                <div className="divide-y divide-outline/20 text-body-md">
-                  {selectedOrder.items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="grid grid-cols-12 py-2.5 items-center"
-                    >
-                      <span className="col-span-6 text-ink">
-                        {item.productName}
-                      </span>
-                      <span className="col-span-2 text-center tabular-nums text-ink-muted">
-                        {item.quantity}
-                      </span>
-                      <span className="col-span-2 text-left tabular-nums text-ink-muted">
-                        {item.unitPrice.toFixed(2)}
-                      </span>
-                      <span className="col-span-2 text-left tabular-nums font-medium text-ink">
-                        {(item.unitPrice * item.quantity).toFixed(2)} د.أ
-                      </span>
-                    </div>
-                  ))}
+              <div className="flex flex-col gap-3">
+                <div>
+                  <div className="grid grid-cols-12 items-center gap-2 bg-zinc-100/80 rounded-xl px-3.5 py-2.5 font-label text-label-sm font-semibold text-zinc-600">
+                    <span className="col-span-5">المنتج</span>
+                    <span className="col-span-2 text-center">الكمية</span>
+                    <span className="col-span-2 text-left">السعر</span>
+                    <span className="col-span-3 text-left">الإجمالي</span>
+                  </div>
+                  <div className="divide-y divide-zinc-200/75 text-body-sm sm:text-body-md">
+                    {selectedOrder.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="grid grid-cols-12 items-center gap-2 px-3.5 py-3"
+                      >
+                        <span className="col-span-5 font-medium text-zinc-900 break-words">
+                          {item.productName}
+                        </span>
+                        <span className="col-span-2 text-center tabular-nums text-zinc-700 font-medium">
+                          {item.quantity}
+                        </span>
+                        <span className="col-span-2 text-left tabular-nums text-zinc-600">
+                          {item.unitPrice.toFixed(2)}
+                        </span>
+                        <span className="col-span-3 text-left tabular-nums font-semibold text-zinc-900 whitespace-nowrap">
+                          {(item.unitPrice * item.quantity).toFixed(2)} د.أ
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Totals + Profit Insight */}
-                <div className="border-t border-outline/35 pt-3 mt-1 flex flex-col gap-1.5 text-body-sm">
-                  <div className="flex items-center justify-between text-ink-muted">
+                {/* Totals & Profit Summary Box */}
+                <div className="rounded-2xl bg-zinc-50/90 border border-zinc-200/70 p-4 flex flex-col gap-2 text-body-sm">
+                  <div className="flex items-center justify-between text-zinc-600">
                     <span>المجموع الفرعي</span>
-                    <span className="tabular-nums">
+                    <span className="tabular-nums font-medium text-zinc-900">
                       {selectedTotals.subtotal.toFixed(2)} د.أ
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-ink-muted">
+                  <div className="flex items-center justify-between text-zinc-600">
                     <span>رسوم التوصيل ({selectedOrder.customerCity})</span>
-                    <span className="tabular-nums">
+                    <span className="tabular-nums font-medium text-zinc-900">
                       {selectedTotals.deliveryFee.toFixed(2)} د.أ
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-success-text">
+                  <div className="flex items-center justify-between text-emerald-700 font-medium">
                     <span>صافي ربح الطلب (بعد تكلفة الشراء)</span>
-                    <span className="font-semibold tabular-nums">
+                    <span className="font-bold tabular-nums">
                       +{selectedTotals.netProfit.toFixed(2)} د.أ
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-outline/25 font-title text-title-lg text-ink">
+                  <div className="flex items-center justify-between pt-3 mt-1 border-t border-zinc-200 font-title text-title-lg font-bold text-zinc-900">
                     <span>الإجمالي</span>
                     <span className="tabular-nums">
                       {selectedTotals.total.toFixed(2)} د.أ
@@ -717,13 +737,13 @@ export function Orders() {
               </div>
             </div>
 
-            {/* Status Dot + Action Pills */}
-            <footer className="flex flex-col gap-3 pt-2 border-t border-outline/30">
+            {/* Footer: Status Pill + Balanced RTL Action Bar */}
+            <footer className="flex flex-col gap-3.5 pt-4 border-t border-zinc-200/80">
               {(() => {
                 const st = statusBadge(selectedOrder.status);
                 return (
                   <div
-                    className={`flex items-center gap-2 font-label text-label-md ${st.textClass}`}
+                    className={`inline-flex items-center gap-2 self-start rounded-full px-3 py-1 font-label text-label-sm font-semibold ${st.badgeClass}`}
                   >
                     <span className={`w-2 h-2 rounded-full ${st.dotClass}`} />
                     <span>{st.label}</span>
@@ -737,7 +757,7 @@ export function Orders() {
                     type="button"
                     whileTap={reduced ? undefined : { scale: 0.97 }}
                     onClick={() => void handleConfirmOrder()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-on-primary px-5 py-2 font-label text-label-md shadow-sm hover:bg-charcoal transition-colors"
+                    className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-900 text-white px-5 font-label text-label-md shadow-sm hover:bg-zinc-800 transition-colors"
                   >
                     <span
                       className="material-symbols-outlined text-[16px]"
@@ -754,11 +774,11 @@ export function Orders() {
                   disabled={exportingExcel}
                   whileTap={reduced ? undefined : { scale: 0.97 }}
                   onClick={() => void handleExportExcel()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-start/15 border border-emerald-start/30 text-success-text px-4 py-2 font-label text-label-md shadow-sm hover:bg-emerald-start/25 transition-colors disabled:opacity-60"
+                  className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 font-label text-label-md shadow-sm hover:bg-emerald-100/80 transition-colors disabled:opacity-60"
                 >
                   {exportingExcel ? (
                     <span
-                      className="w-3.5 h-3.5 rounded-full border-2 border-success-text/30 border-t-success-text animate-spin"
+                      className="w-3.5 h-3.5 rounded-full border-2 border-emerald-800/30 border-t-emerald-800 animate-spin"
                       aria-hidden="true"
                     />
                   ) : (
@@ -776,7 +796,7 @@ export function Orders() {
                   type="button"
                   whileTap={reduced ? undefined : { scale: 0.97 }}
                   onClick={() => window.print()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface-container/85 border border-surface-container text-ink px-4 py-2 font-label text-label-md shadow-sm hover:bg-surface-container transition-colors"
+                  className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-white border border-zinc-300 text-zinc-800 px-4 font-label text-label-md shadow-sm hover:bg-zinc-50 transition-colors"
                 >
                   <span
                     className="material-symbols-outlined text-[16px]"
@@ -792,7 +812,7 @@ export function Orders() {
                     type="button"
                     whileTap={reduced ? undefined : { scale: 0.97 }}
                     onClick={() => void handleCancelOrder()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-danger/10 text-danger-text px-4 py-2 font-label text-label-md hover:bg-danger/20 transition-colors mr-auto"
+                    className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 px-4 font-label text-label-md hover:bg-rose-100 transition-colors mr-auto"
                   >
                     <span>إلغاء</span>
                   </motion.button>
@@ -801,16 +821,16 @@ export function Orders() {
             </footer>
           </article>
         ) : (
-          <article className="rounded-lg liquid-glass p-10 flex flex-col items-center justify-center text-center gap-2 h-full min-h-[320px]">
-            <span className="w-12 h-12 rounded-full bg-surface-container/80 text-ink-muted flex items-center justify-center">
+          <article className="rounded-lg bg-[#FCFBF9]/95 backdrop-blur-md border border-zinc-200/80 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.14)] p-10 flex flex-col items-center justify-center text-center gap-2 h-full min-h-[320px]">
+            <span className="w-12 h-12 rounded-full bg-zinc-100 border border-zinc-200/70 text-zinc-500 flex items-center justify-center">
               <span className="material-symbols-outlined text-[24px]">
                 description
               </span>
             </span>
-            <h2 className="font-title text-title-md text-ink">
+            <h2 className="font-title text-title-md font-semibold text-zinc-900">
               اختر طلباً لعرض التفاصيل
             </h2>
-            <p className="font-body text-body-sm text-ink-muted">
+            <p className="font-body text-body-sm text-zinc-600">
               لا توجد فاتورة محددة للعرض حالياً.
             </p>
           </article>
