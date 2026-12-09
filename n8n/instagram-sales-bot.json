@@ -14,7 +14,7 @@
       "typeVersion": 2.2,
       "position": [
         -784,
-        -416
+        -272
       ],
       "webhookId": "6ccd477a-a825-4dff-97bf-58a0d1dcec85"
     },
@@ -31,8 +31,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        -272,
-        -288
+        -336,
+        -368
       ]
     },
     {
@@ -71,7 +71,6 @@
             }
           ]
         },
-        "mode": "manual",
         "options": {}
       },
       "id": "b97f0803-8490-4644-afe7-b73fbc969de1",
@@ -79,8 +78,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        560,
-        0
+        2656,
+        -336
       ]
     },
     {
@@ -97,8 +96,8 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        784,
-        0
+        2880,
+        -432
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -115,8 +114,8 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        920,
-        232
+        3016,
+        -216
       ]
     },
     {
@@ -138,8 +137,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        1136,
-        80
+        3232,
+        -256
       ]
     },
     {
@@ -182,8 +181,8 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.4,
       "position": [
-        1072,
-        -288
+        1456,
+        -272
       ]
     },
     {
@@ -198,20 +197,19 @@
         },
         "text": "=أنت مساعد مبيعات ودود لمتجر «{{ $('توحيد بيانات الجلسة').first().json.store.name }}» بالأردن، بأسلوب بيع ناعم بلهجة أردنية دافئة.\nالزبون أرسل هذه الصورة في المحادثة. مهمتك بمرور واحد فقط:\n1. تعرّف على المنتج/الغرض الظاهر في الصورة، وطابقه مباشرة مع كتالوج المتجر النصي أدناه (الاسم، التصنيف، السعر، الوصف، التوفر).\n2. إذا وجدت منتج مطابق في الكتالوج: اذكر اسمه بالضبط، سعره بـ د.أ، وحالة توفره (available=متوفر، low_stock=كميته قليلة، out_of_stock=خلص حالياً — بدون ذكر أرقام المخزون) واسأله بلطف إذا بحب يطلبه.\n3. إذا ما في منتج مطابق بالكتالوج: اعتذر بلطف إنه مو متوفر حالياً واقترح أقرب منتج/منتجات متوفرة من الكتالوج مع أسعارها بـ د.أ.\n4. إذا الزبون بدو يطلب وناقصه الاسم أو الرقم أو العنوان أو طريقة الدفع: اسأله عن الناقص فقط — وقبل تأكيد أي طلب لازم تسأله: «كيف بتحب الدفع: كليك (CliQ) ولا الدفع عند الاستلام؟».\n5. عند تأكيد الطلب: اعرض ملخص الطلب (المنتج والكمية، الاسم، الهاتف، العنوان، طريقة الدفع، الإجمالي بـ د.أ) واختم بـ «أكدت لك الطلب» — وممنوع نهائياً تقول «رح أبعته للتاجر» أو «هبعت للتاجر».\n\n**الكتالوج (المصدر الوحيد للأسعار والتوفر):**\n{{ $('توحيد بيانات الجلسة').first().json.catalog_text }}\n\n**بيانات الزبون المعروفة:**\nالاسم: {{ $('توحيد بيانات الجلسة').first().json.customer.name || 'غير معروف' }} | الهاتف: {{ $('توحيد بيانات الجلسة').first().json.customer.phone || 'غير معروف' }} | العنوان: {{ $('توحيد بيانات الجلسة').first().json.customer.address || 'غير معروف' }}\n\n**سجل المحادثة:**\n{{ $('تحديث آخر الرسائل بعد الانتظار (RPC)').first().json.history_text || $('توحيد بيانات الجلسة').first().json.history_text }}\n\n**ملاحظة الزبون مع الصورة:**\n{{ $('توحيد بيانات الجلسة').first().json.event.message_text || 'بدون نص مرفق' }}\n\nأعد JSON صافي فقط (بدون markdown أو ```):\n{\"response_to_customer\":{\"text_message\":\"ردك بلهجة أردنية مرتب وقصير\",\"action_type\":\"text_only أو create_order أو handoff\",\"handoff_reason\":\"\"},\"database_extraction\":{\"customer_name\":\"\",\"customer_phone\":\"\",\"customer_interest\":\"\",\"intent_status\":\"interested\",\"items\":[],\"product_name\":\"\",\"quantity\":1,\"delivery_address\":\"\",\"payment_method\":\"\"}}",
         "imageUrls": "={{ $('توحيد بيانات الجلسة').first().json.event.transient_media_url }}",
+        "simplify": false,
         "options": {
           "detail": "low",
           "maxTokens": 2000
-        },
-        "inputType": "url",
-        "simplify": false
+        }
       },
       "id": "ce2f079a-96e3-46ce-9931-162d20d04bf4",
       "name": "وكيل الصور والمبيعات (Single-Pass Low-Detail)",
       "type": "@n8n/n8n-nodes-langchain.openAi",
       "typeVersion": 2.3,
       "position": [
-        1824,
-        384
+        2944,
+        -16
       ],
       "onError": "continueRegularOutput"
     },
@@ -240,8 +238,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        2272,
-        96
+        2432,
+        -336
       ]
     },
     {
@@ -263,8 +261,8 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
       "position": [
-        792,
-        232
+        2888,
+        -216
       ]
     },
     {
@@ -379,8 +377,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        -496,
-        -192
+        -560,
+        -272
       ]
     },
     {
@@ -396,8 +394,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        -272,
-        -96
+        -336,
+        -176
       ]
     },
     {
@@ -461,8 +459,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        848,
-        -288
+        784,
+        -368
       ]
     },
     {
@@ -484,8 +482,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        32,
-        -384
+        1744,
+        -240
       ]
     },
     {
@@ -504,8 +502,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        256,
-        -384
+        1968,
+        -240
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -547,8 +545,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
-        32,
-        96
+        1840,
+        -176
       ]
     },
     {
@@ -576,8 +574,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        2048,
-        -192
+        2208,
+        -336
       ]
     },
     {
@@ -644,8 +642,8 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.5,
       "position": [
-        1584,
-        -16
+        3680,
+        -192
       ]
     },
     {
@@ -664,8 +662,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1808,
-        -96
+        3904,
+        -272
       ],
       "onError": "continueErrorOutput",
       "credentials": {
@@ -704,8 +702,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
-        2256,
-        -192
+        4352,
+        -368
       ]
     },
     {
@@ -727,8 +725,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        2256,
-        0
+        4352,
+        -160
       ]
     },
     {
@@ -750,8 +748,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        2256,
-        192
+        4352,
+        32
       ]
     },
     {
@@ -770,8 +768,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        2480,
-        0
+        4576,
+        -112
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -800,8 +798,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        400,
-        -288
+        336,
+        -368
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -842,8 +840,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
-        624,
-        -288
+        560,
+        -368
       ]
     },
     {
@@ -865,8 +863,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        -48,
-        -288
+        -112,
+        -368
       ]
     },
     {
@@ -898,8 +896,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        176,
-        -288
+        112,
+        -368
       ]
     },
     {
@@ -918,8 +916,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        480,
-        -384
+        2192,
+        -240
       ],
       "onError": "continueRegularOutput",
       "credentials": {
@@ -948,8 +946,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1360,
-        0
+        3456,
+        -176
       ]
     },
     {
@@ -977,8 +975,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        2032,
-        -192
+        4128,
+        -368
       ]
     },
     {
@@ -997,8 +995,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        2704,
-        -96
+        4800,
+        -176
       ],
       "onError": "continueRegularOutput",
       "credentials": {
@@ -1009,41 +1007,38 @@
       }
     },
     {
+      "parameters": {
+        "amount": 2
+      },
       "id": "d4a0f0f0-a0d0-4380-9bff-e71ab0edbdc8",
       "name": "انتظار تجميع الرسائل (1s)",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1360,
-        -192
+        1008,
+        -272
       ],
-      "parameters": {
-        "amount": 1,
-        "resume": "timeInterval",
-        "unit": "seconds"
-      },
       "webhookId": "d7be3222-7eb2-47ed-9dd9-57730acb595d"
     },
     {
+      "parameters": {
+        "method": "POST",
+        "url": "https://shmpytsbfquctkqdtcis.supabase.co/rest/v1/rpc/get_recent_conversation_messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_store_id: $('توحيد بيانات الجلسة').first().json.store.id, p_conversation_id: $('توحيد بيانات الجلسة').first().json.conversation.id, p_limit: 15 }) }}",
+        "options": {}
+      },
       "id": "4a07c723-179f-4b1b-9746-304483da3319",
       "name": "تحديث آخر الرسائل بعد الانتظار (RPC)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1584,
-        -192
+        1232,
+        -272
       ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "contentType": "json",
-        "genericAuthType": "httpHeaderAuth",
-        "jsonBody": "={{ JSON.stringify({ p_store_id: $('توحيد بيانات الجلسة').first().json.store.id, p_conversation_id: $('توحيد بيانات الجلسة').first().json.conversation.id, p_limit: 15 }) }}",
-        "method": "POST",
-        "options": {},
-        "sendBody": true,
-        "specifyBody": "json",
-        "url": "https://shmpytsbfquctkqdtcis.supabase.co/rest/v1/rpc/get_recent_conversation_messages"
-      },
       "onError": "continueRegularOutput",
       "credentials": {
         "httpHeaderAuth": {
@@ -1053,26 +1048,26 @@
       }
     },
     {
+      "parameters": {
+        "method": "POST",
+        "url": "https://shmpytsbfquctkqdtcis.supabase.co/functions/v1/send-web-push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ store_id: $('توحيد بيانات الجلسة').first().json.store.id, mode: 'message', title: 'رسالة جديدة من ' + ($('توحيد بيانات الجلسة').first().json.customer.name || 'عميل إنستغرام') + ' — دكان AI', body: $('توحيد بيانات الجلسة').first().json.event.persisted_body || 'وصلت رسالة جديدة على إنستغرام', route: '/inbox', tag: 'dokkan-msg-' + $('توحيد بيانات الجلسة').first().json.event.mid }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
       "id": "ca481354-5399-4ebc-ae29-5a51192bbbfd",
       "name": "إشعار خلفية (رسالة جديدة)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1080,
-        -480
+        1008,
+        -464
       ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "jsonBody": "={{ JSON.stringify({ store_id: $('توحيد بيانات الجلسة').first().json.store.id, mode: 'message', title: 'رسالة جديدة من ' + ($('توحيد بيانات الجلسة').first().json.customer.name || 'عميل إنستغرام') + ' — دكان AI', body: $('توحيد بيانات الجلسة').first().json.event.persisted_body || 'وصلت رسالة جديدة على إنستغرام', route: '/inbox', tag: 'dokkan-msg-' + $('توحيد بيانات الجلسة').first().json.event.mid }) }}",
-        "method": "POST",
-        "options": {
-          "timeout": 5000
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "url": "https://shmpytsbfquctkqdtcis.supabase.co/functions/v1/send-web-push"
-      },
       "onError": "continueRegularOutput",
       "credentials": {
         "httpHeaderAuth": {
@@ -1082,26 +1077,26 @@
       }
     },
     {
+      "parameters": {
+        "method": "POST",
+        "url": "https://shmpytsbfquctkqdtcis.supabase.co/functions/v1/send-web-push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ store_id: $('استخراج وفحص رد الذكاء الاصطناعي').first().json.v.store_id, mode: 'order', title: 'طلب جديد #ORD-' + ($('تنفيذ الطلب الذري (place_order_atomic)').first().json.order_number || '') + ' — دكان AI', body: ($('استخراج وفحص رد الذكاء الاصطناعي').first().json.v.customer_name || 'عميل') + ' • ' + Number($('تنفيذ الطلب الذري (place_order_atomic)').first().json.total ?? 0).toFixed(2) + ' د.أ (' + (($('استخراج وفحص رد الذكاء الاصطناعي').first().json.v.payment_method) === 'cliq' ? 'كليك' : 'عند الاستلام') + ')', route: '/orders', tag: 'dokkan-order-' + ($('تنفيذ الطلب الذري (place_order_atomic)').first().json.order_id || Date.now()) }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
       "id": "d1b70117-547b-49a5-906d-d8617e195c9f",
       "name": "إشعار خلفية (طلب جديد)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        2480,
-        -240
+        4576,
+        -512
       ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "jsonBody": "={{ JSON.stringify({ store_id: $('استخراج وفحص رد الذكاء الاصطناعي').first().json.v.store_id, mode: 'order', title: 'طلب جديد #ORD-' + ($('تنفيذ الطلب الذري (place_order_atomic)').first().json.order_number || '') + ' — دكان AI', body: ($('استخراج وفحص رد الذكاء الاصطناعي').first().json.v.customer_name || 'عميل') + ' • ' + Number($('تنفيذ الطلب الذري (place_order_atomic)').first().json.total ?? 0).toFixed(2) + ' د.أ (' + (($('استخراج وفحص رد الذكاء الاصطناعي').first().json.v.payment_method) === 'cliq' ? 'كليك' : 'عند الاستلام') + ')', route: '/orders', tag: 'dokkan-order-' + ($('تنفيذ الطلب الذري (place_order_atomic)').first().json.order_id || Date.now()) }) }}",
-        "method": "POST",
-        "options": {
-          "timeout": 5000
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "url": "https://shmpytsbfquctkqdtcis.supabase.co/functions/v1/send-web-push"
-      },
       "onError": "continueRegularOutput",
       "credentials": {
         "httpHeaderAuth": {
@@ -1111,19 +1106,17 @@
       }
     },
     {
+      "parameters": {
+        "jsCode": "const item = $input.first()?.json ?? {};\nconst session = $('توحيد بيانات الجلسة').first().json;\n\nconst fallbackObj = {\n  response_to_customer: {\n    text_message: 'أهلاً وسهلاً فيك! ما قدرت أفتح الصورة بوضوح، يا ريت تكتبلي اسم المنتج أو تبعت الصورة مرة ثانية وبساعدك فوراً 😊',\n    action_type: 'text_only',\n    handoff_reason: '',\n  },\n  database_extraction: {\n    customer_name: session.customer?.name || '',\n    customer_phone: session.customer?.phone || '',\n    customer_interest: 'image_inquiry',\n    intent_status: 'interested',\n    items: [],\n    product_name: '',\n    quantity: 1,\n    delivery_address: session.customer?.address || '',\n    payment_method: '',\n  },\n};\n\nif (item.error) {\n  return [{ json: { output: fallbackObj } }];\n}\n\nlet raw = '';\ntry {\n  if (Array.isArray(item.output)) {\n    const msgEntry = item.output.find((o) => o && o.type === 'message');\n    const textEntry = Array.isArray(msgEntry?.content)\n      ? msgEntry.content.find((c) => c && c.type === 'output_text')\n      : null;\n    raw = String(textEntry?.text || '');\n  } else if (Array.isArray(item)) {\n    const msgEntry = item.find((o) => o && o.type === 'message');\n    const textEntry = Array.isArray(msgEntry?.content)\n      ? msgEntry.content.find((c) => c && c.type === 'output_text')\n      : null;\n    raw = String(textEntry?.text || '');\n  }\n  if (!raw) {\n    raw = String(item.content ?? item.text ?? '');\n  }\n  raw = raw.trim();\n} catch {\n  raw = '';\n}\n\nif (!raw) {\n  return [{ json: { output: fallbackObj } }];\n}\n\nlet parsed = null;\ntry {\n  const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();\n  const start = cleaned.indexOf('{');\n  const end = cleaned.lastIndexOf('}');\n  parsed = JSON.parse(start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned);\n} catch {\n  parsed = null;\n}\n\nif (parsed && parsed.response_to_customer && parsed.database_extraction) {\n  return [{ json: { output: parsed } }];\n}\n\nreturn [{\n  json: {\n    output: {\n      ...fallbackObj,\n      response_to_customer: {\n        ...fallbackObj.response_to_customer,\n        text_message: raw.slice(0, 600),\n      },\n    },\n  },\n}];"
+      },
       "id": "e408bd91-f3e2-4acf-bfce-57fde662902b",
       "name": "توحيد رد الرؤية السريعة",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        920,
-        384
-      ],
-      "parameters": {
-        "jsCode": "const item = $input.first()?.json ?? {};\nconst session = $('توحيد بيانات الجلسة').first().json;\n\nconst fallbackObj = {\n  response_to_customer: {\n    text_message: 'أهلاً وسهلاً فيك! ما قدرت أفتح الصورة بوضوح، يا ريت تكتبلي اسم المنتج أو تبعت الصورة مرة ثانية وبساعدك فوراً 😊',\n    action_type: 'text_only',\n    handoff_reason: '',\n  },\n  database_extraction: {\n    customer_name: session.customer?.name || '',\n    customer_phone: session.customer?.phone || '',\n    customer_interest: 'image_inquiry',\n    intent_status: 'interested',\n    items: [],\n    product_name: '',\n    quantity: 1,\n    delivery_address: session.customer?.address || '',\n    payment_method: '',\n  },\n};\n\nif (item.error) {\n  return [{ json: { output: fallbackObj } }];\n}\n\nlet raw = '';\ntry {\n  if (Array.isArray(item.output)) {\n    const msgEntry = item.output.find((o) => o && o.type === 'message');\n    const textEntry = Array.isArray(msgEntry?.content)\n      ? msgEntry.content.find((c) => c && c.type === 'output_text')\n      : null;\n    raw = String(textEntry?.text || '');\n  } else if (Array.isArray(item)) {\n    const msgEntry = item.find((o) => o && o.type === 'message');\n    const textEntry = Array.isArray(msgEntry?.content)\n      ? msgEntry.content.find((c) => c && c.type === 'output_text')\n      : null;\n    raw = String(textEntry?.text || '');\n  }\n  if (!raw) {\n    raw = String(item.content ?? item.text ?? '');\n  }\n  raw = raw.trim();\n} catch {\n  raw = '';\n}\n\nif (!raw) {\n  return [{ json: { output: fallbackObj } }];\n}\n\nlet parsed = null;\ntry {\n  const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();\n  const start = cleaned.indexOf('{');\n  const end = cleaned.lastIndexOf('}');\n  parsed = JSON.parse(start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned);\n} catch {\n  parsed = null;\n}\n\nif (parsed && parsed.response_to_customer && parsed.database_extraction) {\n  return [{ json: { output: parsed } }];\n}\n\nreturn [{\n  json: {\n    output: {\n      ...fallbackObj,\n      response_to_customer: {\n        ...fallbackObj.response_to_customer,\n        text_message: raw.slice(0, 600),\n      },\n    },\n  },\n}];",
-        "language": "javaScript",
-        "mode": "runOnceForAllItems"
-      }
+        3232,
+        -16
+      ]
     }
   ],
   "connections": {
