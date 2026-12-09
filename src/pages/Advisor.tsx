@@ -21,6 +21,7 @@ import type {
   DailyActionCard,
   DailyActionCardTone,
   FinancialSnapshot,
+  Product,
 } from "../types";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import {
@@ -28,12 +29,55 @@ import {
   StaggerSection,
 } from "../components/motion/SpatialMotion";
 
-const STARTER_PROMPTS = [
-  "ابحث عن أسعار المنافسين في الأردن لمنتج شاحن سريع 65W GaN وقيم سعري بصراحة",
-  "شو أكثر المنتجات التقنية مبيعاً وتريند في الأردن حالياً؟",
-  "وين الكاش المجمد بمخزوني وكيف أحوّله لمبيعات سريعة؟",
-  "حلّل رسائل العملاء الأخيرة واستخرج أهم الاعتراضات",
-];
+function buildStarterPrompts(products: Product[]): string[] {
+  const inStockActive = products.filter(
+    (p) => p.botActive && p.stockQuantity > 0 && p.name.trim().length > 0
+  );
+  const inStockAny = products.filter(
+    (p) => p.stockQuantity > 0 && p.name.trim().length > 0
+  );
+  const pool =
+    inStockActive.length > 0
+      ? inStockActive
+      : inStockAny.length > 0
+        ? inStockAny
+        : products.filter((p) => p.name.trim().length > 0);
+
+  const featuredProduct =
+    pool.length > 0
+      ? [...pool].sort((a, b) => Number(b.price) - Number(a.price))[0]
+      : null;
+
+  const competitorPrompt = featuredProduct
+    ? `ابحث عن أسعار المنافسين في الأردن لمنتج "${featuredProduct.name.trim()}" وقيّم سعري (${Number(featuredProduct.price).toFixed(2)} د.أ) بصراحة`
+    : "ابحث عن أسعار المنافسين في الأردن لأهم منتجات متجري وقيّم أسعاري بصراحة";
+
+  const categoryCounts = new Map<string, number>();
+  for (const p of products) {
+    const cat = (p.category ?? "").trim();
+    if (!cat) continue;
+    categoryCounts.set(cat, (categoryCounts.get(cat) ?? 0) + 1);
+  }
+  let dominantCategory = "";
+  let maxCount = 0;
+  for (const [cat, count] of categoryCounts.entries()) {
+    if (count > maxCount) {
+      dominantCategory = cat;
+      maxCount = count;
+    }
+  }
+
+  const trendPrompt = dominantCategory
+    ? `شو أكثر منتجات "${dominantCategory}" مبيعاً وتريند في الأردن حالياً؟`
+    : "شو أكثر المنتجات مبيعاً وتريند في مجال متجري بالأردن حالياً؟";
+
+  return [
+    competitorPrompt,
+    trendPrompt,
+    "وين الكاش المجمد بمخزوني وكيف أحوّله لمبيعات سريعة؟",
+    "حلّل رسائل العملاء الأخيرة واستخرج أهم الاعتراضات",
+  ];
+}
 
 function nowArabicTime(): string {
   return new Date().toLocaleTimeString("ar-JO", {
@@ -408,6 +452,10 @@ export function Advisor() {
   const { storeId, metrics, products } = useStoreData();
   const [searchParams, setSearchParams] = useSearchParams();
   const reduced = useReducedMotion();
+  const starterPrompts = useMemo(
+    () => buildStarterPrompts(products),
+    [products]
+  );
 
   const [snapshot, setSnapshot] = useState<FinancialSnapshot | null>(null);
   const [cards, setCards] = useState<DailyActionCard[]>([]);
@@ -783,14 +831,14 @@ export function Advisor() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
-                  {STARTER_PROMPTS.map((prompt) => (
+                <div className="flex flex-wrap justify-center gap-2 max-w-2xl w-full">
+                  {starterPrompts.map((prompt) => (
                     <motion.button
                       key={prompt}
                       type="button"
                       whileTap={reduced ? undefined : { scale: 0.97 }}
                       onClick={() => void sendQuestion(prompt)}
-                      className="rounded-full bg-surface-container/80 hover:bg-surface-container border border-surface-container px-4 py-2 font-label text-label-md text-ink shadow-sm transition-colors"
+                      className="rounded-2xl sm:rounded-full bg-surface-container/80 hover:bg-surface-container border border-surface-container px-4 py-2 font-label text-label-md text-ink shadow-sm transition-colors max-w-full text-center whitespace-normal leading-snug"
                     >
                       {prompt}
                     </motion.button>
