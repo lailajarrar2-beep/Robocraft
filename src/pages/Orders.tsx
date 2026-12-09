@@ -112,6 +112,7 @@ export function Orders() {
   );
   const [toast, setToast] = useState<string | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
 
   // Manual order form state
@@ -206,9 +207,20 @@ export function Orders() {
   }
 
   async function handleCancelOrder() {
-    if (!selectedOrder) return;
-    await cancelOrder(selectedOrder.id);
-    showToast(`تم إلغاء الطلب #${selectedOrder.orderNumber}`);
+    if (!selectedOrder || selectedOrder.status === "cancelled" || cancellingOrder) return;
+    setCancellingOrder(true);
+    try {
+      const res = await cancelOrder(selectedOrder.id);
+      if (res.ok) {
+        showToast(
+          `تم إلغاء الطلب #${selectedOrder.orderNumber} وإرجاع الكمية للمخزون`
+        );
+      } else {
+        showToast("تعذّر إلغاء الطلب. حاول مرة أخرى.");
+      }
+    } finally {
+      setCancellingOrder(false);
+    }
   }
 
   async function handleExportExcel() {
@@ -807,14 +819,15 @@ export function Orders() {
                   <span>طباعة الفاتورة</span>
                 </motion.button>
 
-                {selectedOrder.status === "pending" && (
+                {selectedOrder.status !== "cancelled" && (
                   <motion.button
                     type="button"
+                    disabled={cancellingOrder}
                     whileTap={reduced ? undefined : { scale: 0.97 }}
                     onClick={() => void handleCancelOrder()}
-                    className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 px-4 font-label text-label-md hover:bg-rose-100 transition-colors mr-auto"
+                    className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 px-4 font-label text-label-md hover:bg-rose-100 disabled:opacity-60 transition-colors mr-auto"
                   >
-                    <span>إلغاء</span>
+                    <span>{cancellingOrder ? "جاري الإلغاء..." : "إلغاء الطلب"}</span>
                   </motion.button>
                 )}
               </div>

@@ -85,7 +85,7 @@ interface StoreDataContextValue {
   ) => Promise<ActionResult>;
   sendTestOrderEmail: (overrideEmail?: string) => Promise<ActionResult>;
   confirmOrder: (orderId: string) => Promise<ActionResult>;
-  cancelOrder: (orderId: string) => Promise<void>;
+  cancelOrder: (orderId: string) => Promise<ActionResult>;
   createManualOrder: (draft: ManualOrderDraft) => void;
   createOrderFromConversation: (conversationId: string) => Order | null;
   toggleConversationMode: (
@@ -970,21 +970,58 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   }, []);
 
-  const cancelOrder = useCallback(async (orderId: string) => {
-    const { error: rpcErr } = await supabase.rpc(
-      "cancel_order_and_restore_stock",
-      { p_order_id: orderId }
-    );
-    if (rpcErr) {
-      setError(rpcErr.message);
-      return;
-    }
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId ? { ...o, status: "cancelled" as OrderStatus } : o
-      )
-    );
-  }, []);
+  const cancelOrder = useCallback(
+    async (orderId: string): Promise<ActionResult> => {
+      const targetOrder = orders.find((o) => o.id === orderId);
+      if (targetOrder?.status === "cancelled") {
+        return { ok: true };
+      }
+
+      const { data: rpcData, error: rpcErr } = await supabase.rpc(
+        "cancel_order_and_restock",
+        { p_order_id: orderId }
+      );
+      if (rpcErr) {
+        setError(rpcErr.message);
+        return { ok: false, error: rpcErr.message };
+      }
+
+      const resultObj =
+        rpcData && typeof rpcData === "object"
+          ? (rpcData as { already_cancelled?: boolean; restored?: boolean })
+          : null;
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId ? { ...o, status: "cancelled" as OrderStatus } : o
+        )
+      );
+
+      if (!resultObj?.already_cancelled && targetOrder && targetOrder.items.length > 0) {
+        const qtyByProduct = new Map<string, number>();
+        for (const item of targetOrder.items) {
+          if (!item.productId || item.quantity <= 0) continue;
+          qtyByProduct.set(
+            item.productId,
+            (qtyByProduct.get(item.productId) ?? 0) + item.quantity
+          );
+        }
+        if (qtyByProduct.size > 0) {
+          setProducts((prev) =>
+            prev.map((p) => {
+              const restoredQty = qtyByProduct.get(p.id);
+              return restoredQty
+                ? { ...p, stockQuantity: p.stockQuantity + restoredQty }
+                : p;
+            })
+          );
+        }
+      }
+
+      return { ok: true };
+    },
+    [orders]
+  );
 
   const createManualOrder = useCallback(
     (draft: ManualOrderDraft) => {
