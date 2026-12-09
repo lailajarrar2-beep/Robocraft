@@ -253,7 +253,9 @@
         "builtInTools": {},
         "options": {
           "timeout": 25000,
-          "maxRetries": 2
+          "maxRetries": 2,
+          "modelSupportsReasoning": true,
+          "reasoningEffort": "low"
         }
       },
       "id": "65f253e4-2f62-43e6-95b9-adc4de747504",
