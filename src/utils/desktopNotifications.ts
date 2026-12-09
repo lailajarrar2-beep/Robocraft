@@ -196,12 +196,53 @@ export interface DesktopNotificationPayload {
   tag?: string;
 }
 
+const recentForegroundTags = new Map<string, number>();
+const FOREGROUND_DEDUP_WINDOW_MS = 10_000;
+
+export async function hasActiveBackgroundWebPushSubscription(): Promise<boolean> {
+  if (!isWebPushSupported()) return false;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) return false;
+    const subscription = await registration.pushManager.getSubscription();
+    return Boolean(subscription?.endpoint);
+  } catch {
+    return false;
+  }
+}
+
+export async function showForegroundNotificationIfNoWebPush(
+  payload: DesktopNotificationPayload
+): Promise<boolean> {
+  // When Web Push (sw.js) is subscribed, it already delivers the OS notification
+  // for incoming messages and orders — skip foreground new Notification() to prevent duplicates.
+  if (await hasActiveBackgroundWebPushSubscription()) {
+    return false;
+  }
+  return showDesktopNotification(payload);
+}
+
 export function showDesktopNotification(
   payload: DesktopNotificationPayload
 ): boolean {
   if (!isDesktopNotificationSupported()) return false;
   if (window.Notification.permission !== "granted") return false;
   if (!getDesktopNotificationsPreference()) return false;
+
+  const dedupKey = payload.tag || `${payload.title}|${payload.body}|${payload.route}`;
+  const now = Date.now();
+  const prevTs = recentForegroundTags.get(dedupKey);
+  if (prevTs && now - prevTs < FOREGROUND_DEDUP_WINDOW_MS) {
+    return false;
+  }
+  recentForegroundTags.set(dedupKey, now);
+  if (recentForegroundTags.size > 50) {
+    for (const [k, ts] of recentForegroundTags.entries()) {
+      if (now - ts >= FOREGROUND_DEDUP_WINDOW_MS) {
+        recentForegroundTags.delete(k);
+      }
+    }
+  }
 
   try {
     const notif = new window.Notification(payload.title, {
@@ -210,7 +251,7 @@ export function showDesktopNotification(
       badge: "/icons/dukkan-icon-192.png",
       dir: "rtl",
       lang: "ar",
-      tag: payload.tag,
+      tag: dedupKey,
     });
 
     notif.onclick = () => {

@@ -1,5 +1,14 @@
 // Dokkan AI (دكان AI) Service Worker — Background Web Push + PWA installability
-const SW_VERSION = "dokkan-ai-v3";
+const SW_VERSION = "dokkan-ai-v4";
+
+function buildStableTag(title, body, route) {
+  const raw = `${title}|${body}|${route}`;
+  let hash = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash = (hash * 31 + raw.charCodeAt(i)) | 0;
+  }
+  return `dokkan-bg-${Math.abs(hash)}`;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -31,7 +40,7 @@ self.addEventListener("push", (event) => {
     title: "تنبيه جديد — دكان AI",
     body: "لديك تحديث جديد في متجرك.",
     route: "/orders",
-    tag: `dokkan-bg-${Date.now()}`,
+    tag: "",
     icon: "/icons/dukkan-icon-192.png",
     badge: "/icons/dukkan-icon-192.png",
   };
@@ -40,11 +49,15 @@ self.addEventListener("push", (event) => {
     try {
       const parsed = event.data.json();
       if (parsed && typeof parsed === "object") {
+        const deterministicId =
+          parsed.tag ||
+          (parsed.notification_id ? `dokkan-notif-${parsed.notification_id}` : "") ||
+          (parsed.message_id ? `dokkan-msg-${parsed.message_id}` : "");
         data = {
           title: parsed.title || data.title,
           body: parsed.body || data.body,
           route: parsed.route || data.route,
-          tag: parsed.tag || data.tag,
+          tag: deterministicId,
           icon: parsed.icon || data.icon,
           badge: parsed.badge || data.badge,
         };
@@ -55,6 +68,8 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  const finalTag = data.tag || buildStableTag(data.title, data.body, data.route);
+
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
@@ -62,8 +77,8 @@ self.addEventListener("push", (event) => {
       badge: data.badge,
       dir: "rtl",
       lang: "ar",
-      tag: data.tag,
-      renotify: true,
+      tag: finalTag,
+      renotify: false,
       data: { url: data.route },
     })
   );

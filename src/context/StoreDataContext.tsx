@@ -9,7 +9,7 @@ import {
 } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../components/AuthContext";
-import { showDesktopNotification } from "../utils/desktopNotifications";
+import { showForegroundNotificationIfNoWebPush } from "../utils/desktopNotifications";
 import {
   computeCityBreakdown,
   computeFinancialMetrics,
@@ -659,7 +659,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           });
 
           if (sender === "customer") {
-            showDesktopNotification({
+            void showForegroundNotificationIfNoWebPush({
               title: `رسالة جديدة من ${matchedCustomerName} — دكان AI`,
               body: bodyText || "وصلت رسالة جديدة عبر إنستغرام",
               route: "/inbox",
@@ -688,11 +688,11 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           };
           const orderNum = row.order_number ? `#ORD-${row.order_number}` : "جديد";
           const totalFormatted = Number(row.total ?? 0).toFixed(2);
-          showDesktopNotification({
+          void showForegroundNotificationIfNoWebPush({
             title: `طلب جديد ${orderNum} — دكان AI`,
             body: `قيمة الطلب: ${totalFormatted} د.أ — اضغط لفتح صفحة الطلبات`,
             route: "/orders",
-            tag: `dokkan-order-${row.id ?? Date.now()}`,
+            tag: `dokkan-order-${row.id ?? orderNum}`,
           });
           void loadAllFromSupabase();
         }
