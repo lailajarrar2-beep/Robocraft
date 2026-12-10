@@ -108,41 +108,119 @@ const COMPACT_TONE_DOT: Record<DailyActionCardTone, string> = {
   emerald: "bg-emerald-start",
 };
 
-const LIVE_ANALYSIS_STEPS = [
+const TRENDS_ANALYSIS_STEPS = [
+  {
+    label: "جاري تحليل فئة متجرك وجمهورك المستهدف...",
+    icon: "category",
+  },
+  {
+    label: "جاري رصد أحدث الترندات في الأردن...",
+    icon: "trending_up",
+  },
+  {
+    label: "جاري تصفية الأفكار الأنسب لهامش ربحك...",
+    icon: "filter_alt",
+  },
+  {
+    label: "جاري تجهيز بطاقات الترندات وخطة التنفيذ...",
+    icon: "auto_awesome",
+  },
+] as const;
+
+const COMPETITOR_ANALYSIS_STEPS = [
+  {
+    label: "جاري قراءة كتالوج متجرك وأسعارك الحالية...",
+    icon: "inventory_2",
+  },
+  {
+    label: "جاري البحث عن المنافسين في السوق الأردني...",
+    icon: "travel_explore",
+  },
+  {
+    label: "جاري مقارنة الأسعار وحساب هامش الربح...",
+    icon: "balance",
+  },
+  {
+    label: "جاري تجهيز بطاقات المقارنة والتوصيات...",
+    icon: "auto_awesome",
+  },
+] as const;
+
+const INTERNAL_ANALYSIS_STEPS = [
   {
     label: "جاري قراءة بيانات متجرك والمخزون...",
     icon: "inventory_2",
   },
   {
-    label: "جاري البحث في السوق والمنافسين بالأردن...",
-    icon: "travel_explore",
+    label: "جاري تحليل المبيعات والهوامش الربحية...",
+    icon: "monitoring",
   },
   {
-    label: "جاري مقارنة الأسعار واستخراج الترندات...",
-    icon: "trending_up",
+    label: "جاري مراجعة الطلبات وملاحظات العملاء...",
+    icon: "forum",
   },
   {
-    label: "جاري تجهيز بطاقات Bento وخطة التنفيذ...",
+    label: "جاري تجهيز التوصيات وخطة التنفيذ...",
     icon: "auto_awesome",
   },
 ] as const;
 
+const TRENDS_INTENT_KEYWORDS = [
+  "ترند",
+  "ترندات",
+  "تريند",
+  "تريندات",
+  "تيك توك",
+  "هبة",
+  "منتجات جديدة",
+  "trend",
+  "tiktok",
+] as const;
+
+const COMPETITOR_INTENT_KEYWORDS = [
+  "منافس",
+  "منافسين",
+  "سعر",
+  "أسعار",
+  "مقارنة",
+  "سوق",
+  "طلبات",
+  "competitor",
+  "price",
+] as const;
+
+function getLiveAnalysisSteps(question: string) {
+  const normalized = question.trim().toLowerCase();
+  if (TRENDS_INTENT_KEYWORDS.some((kw) => normalized.includes(kw))) {
+    return TRENDS_ANALYSIS_STEPS;
+  }
+  if (COMPETITOR_INTENT_KEYWORDS.some((kw) => normalized.includes(kw))) {
+    return COMPETITOR_ANALYSIS_STEPS;
+  }
+  return INTERNAL_ANALYSIS_STEPS;
+}
+
 const LIVE_ANALYSIS_STEP_MS = 4500;
 const LIVE_ANALYSIS_PROGRESS_PCT = [24, 52, 76, 92] as const;
 
-function LiveAnalysisLoadingCard({ reduced }: { reduced: boolean | null }) {
+function LiveAnalysisLoadingCard({
+  reduced,
+  question,
+}: {
+  reduced: boolean | null;
+  question: string;
+}) {
+  const steps = useMemo(() => getLiveAnalysisSteps(question), [question]);
   const [activeStep, setActiveStep] = useState(0);
 
   useEffect(() => {
     setActiveStep(0);
     const intervalId = window.setInterval(() => {
-      setActiveStep((prev) =>
-        prev < LIVE_ANALYSIS_STEPS.length - 1 ? prev + 1 : prev
-      );
+      setActiveStep((prev) => (prev < steps.length - 1 ? prev + 1 : prev));
     }, LIVE_ANALYSIS_STEP_MS);
 
     return () => window.clearInterval(intervalId);
-  }, []);
+  }, [question, steps.length]);
 
   const progressPct =
     LIVE_ANALYSIS_PROGRESS_PCT[activeStep] ??
@@ -186,13 +264,13 @@ function LiveAnalysisLoadingCard({ reduced }: { reduced: boolean | null }) {
               </span>
             </div>
             <p className="font-body text-label-sm text-ink-muted truncate">
-              {LIVE_ANALYSIS_STEPS[activeStep]?.label}
+              {steps[activeStep]?.label}
             </p>
           </div>
         </div>
 
         <span className="rounded-full bg-emerald-start/12 border border-emerald-start/25 text-emerald-deep px-2.5 py-0.5 font-label text-label-sm tabular-nums shrink-0">
-          الخطوة {activeStep + 1} من {LIVE_ANALYSIS_STEPS.length}
+          الخطوة {activeStep + 1} من {steps.length}
         </span>
       </div>
 
@@ -212,7 +290,7 @@ function LiveAnalysisLoadingCard({ reduced }: { reduced: boolean | null }) {
 
       {/* Multi-Step Checklist */}
       <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {LIVE_ANALYSIS_STEPS.map((step, idx) => {
+        {steps.map((step, idx) => {
           const isDone = idx < activeStep;
           const isCurrent = idx === activeStep;
 
@@ -653,6 +731,13 @@ export function Advisor() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
+  const lastUserQuestion = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === "user") return messages[i].content;
+    }
+    return "";
+  }, [messages]);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const handledInitialQueryRef = useRef<string | null>(null);
 
@@ -1083,7 +1168,12 @@ export function Advisor() {
                   })}
                 </AnimatePresence>
 
-                {sending && <LiveAnalysisLoadingCard reduced={reduced} />}
+                {sending && (
+                  <LiveAnalysisLoadingCard
+                    reduced={reduced}
+                    question={lastUserQuestion}
+                  />
+                )}
 
                 <div ref={messagesEndRef} />
               </>
