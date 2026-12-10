@@ -360,17 +360,6 @@
         ]
       ]
     },
-    "Window Buffer Memory": {
-      "ai_memory": [
-        [
-          {
-            "node": "AI Financial & Marketing Advisor",
-            "type": "ai_memory",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "get_financial_snapshot": {
       "ai_tool": [
         [
