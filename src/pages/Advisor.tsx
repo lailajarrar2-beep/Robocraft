@@ -108,6 +108,193 @@ const COMPACT_TONE_DOT: Record<DailyActionCardTone, string> = {
   emerald: "bg-emerald-start",
 };
 
+const LIVE_ANALYSIS_STEPS = [
+  {
+    label: "جاري قراءة بيانات متجرك والمخزون...",
+    icon: "inventory_2",
+  },
+  {
+    label: "جاري البحث في السوق والمنافسين بالأردن...",
+    icon: "travel_explore",
+  },
+  {
+    label: "جاري مقارنة الأسعار واستخراج الترندات...",
+    icon: "trending_up",
+  },
+  {
+    label: "جاري تجهيز بطاقات Bento وخطة التنفيذ...",
+    icon: "auto_awesome",
+  },
+] as const;
+
+const LIVE_ANALYSIS_STEP_MS = 4500;
+const LIVE_ANALYSIS_PROGRESS_PCT = [24, 52, 76, 92] as const;
+
+function LiveAnalysisLoadingCard({ reduced }: { reduced: boolean | null }) {
+  const [activeStep, setActiveStep] = useState(0);
+
+  useEffect(() => {
+    setActiveStep(0);
+    const intervalId = window.setInterval(() => {
+      setActiveStep((prev) =>
+        prev < LIVE_ANALYSIS_STEPS.length - 1 ? prev + 1 : prev
+      );
+    }, LIVE_ANALYSIS_STEP_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  const progressPct =
+    LIVE_ANALYSIS_PROGRESS_PCT[activeStep] ??
+    LIVE_ANALYSIS_PROGRESS_PCT[LIVE_ANALYSIS_PROGRESS_PCT.length - 1];
+
+  return (
+    <motion.div
+      role="status"
+      aria-live="polite"
+      initial={reduced ? undefined : { opacity: 0, y: 8, scale: 0.99 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.25 }}
+      className="w-full max-w-[96%] self-start rounded-lg rounded-tr-sm bg-surface/75 border border-outline/30 p-4 shadow-sm flex flex-col gap-3.5"
+    >
+      {/* Top Status Header */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-deep via-emerald-start to-[#34D399] text-on-primary shadow-[0_0_12px_rgba(0,184,148,0.35)] flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <span
+              className={`material-symbols-outlined text-[17px] ${
+                reduced ? "" : "animate-spin"
+              }`}
+              style={reduced ? undefined : { animationDuration: "2.4s" }}
+            >
+              progress_activity
+            </span>
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`w-2 h-2 rounded-full bg-emerald-start shrink-0 ${
+                  reduced ? "" : "animate-pulse"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="font-title text-body-md text-ink">
+                تحليل تنفيذي مباشر
+              </span>
+            </div>
+            <p className="font-body text-label-sm text-ink-muted truncate">
+              {LIVE_ANALYSIS_STEPS[activeStep]?.label}
+            </p>
+          </div>
+        </div>
+
+        <span className="rounded-full bg-emerald-start/12 border border-emerald-start/25 text-emerald-deep px-2.5 py-0.5 font-label text-label-sm tabular-nums shrink-0">
+          الخطوة {activeStep + 1} من {LIVE_ANALYSIS_STEPS.length}
+        </span>
+      </div>
+
+      {/* Animated Progress Track */}
+      <div className="h-1.5 w-full rounded-full bg-surface-container overflow-hidden">
+        <motion.div
+          className="h-full rounded-full bg-gradient-to-l from-emerald-deep via-emerald-start to-[#34D399]"
+          initial={{ width: "10%" }}
+          animate={{ width: `${progressPct}%` }}
+          transition={
+            reduced
+              ? { duration: 0 }
+              : { duration: 0.7, ease: [0.22, 1, 0.36, 1] }
+          }
+        />
+      </div>
+
+      {/* Multi-Step Checklist */}
+      <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {LIVE_ANALYSIS_STEPS.map((step, idx) => {
+          const isDone = idx < activeStep;
+          const isCurrent = idx === activeStep;
+
+          return (
+            <li
+              key={step.label}
+              className={`rounded-md border px-3 py-2 flex items-center gap-2.5 transition-colors duration-300 ${
+                isCurrent
+                  ? "bg-emerald-start/10 border-emerald-start/35 text-ink shadow-[0_1px_8px_rgba(0,184,148,0.08)]"
+                  : isDone
+                    ? "bg-success/8 border-success/25 text-ink"
+                    : "bg-surface-container/45 border-outline/20 text-ink-muted/75"
+              }`}
+            >
+              <span
+                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  isDone
+                    ? "bg-success/15 text-success-text"
+                    : isCurrent
+                      ? "bg-emerald-start/20 text-emerald-deep"
+                      : "bg-surface-container text-ink-muted/60"
+                }`}
+                aria-hidden="true"
+              >
+                <span
+                  className={`material-symbols-outlined text-[15px] ${
+                    isCurrent && !reduced ? "animate-pulse" : ""
+                  }`}
+                >
+                  {isDone ? "check" : step.icon}
+                </span>
+              </span>
+
+              <span
+                className={`font-body text-label-sm leading-snug flex-1 ${
+                  isCurrent
+                    ? "font-medium text-ink"
+                    : isDone
+                      ? "text-ink/85"
+                      : "text-ink-muted/75"
+                }`}
+              >
+                {step.label}
+              </span>
+
+              {isDone && (
+                <span className="font-label text-[11px] text-success-text shrink-0">
+                  تم
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* Subtle Bento Skeleton Shimmer Preview */}
+      <div
+        aria-hidden="true"
+        className={`pt-1 flex flex-col gap-2.5 ${reduced ? "" : "animate-pulse"}`}
+      >
+        <div className="rounded-md bg-surface-container/65 border border-outline/20 p-3 flex flex-col gap-2">
+          <div className="h-3.5 w-2/5 rounded-full bg-outline/25" />
+          <div className="h-2.5 w-full rounded-full bg-outline/15" />
+          <div className="h-2.5 w-4/5 rounded-full bg-outline/15" />
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {[0, 1, 2, 3].map((tile) => (
+            <div
+              key={tile}
+              className="rounded-md bg-surface-container/55 border border-outline/20 p-2.5 flex flex-col gap-2"
+            >
+              <div className="h-2 w-3/5 rounded-full bg-outline/20" />
+              <div className="h-3.5 w-4/5 rounded-full bg-outline/25" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 function StructuredAdvisorBento({
   structured,
   summaryText,
@@ -896,22 +1083,7 @@ export function Advisor() {
                   })}
                 </AnimatePresence>
 
-                {sending && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="self-start rounded-lg rounded-tr-sm bg-surface-container border border-surface-container px-4 py-3 flex items-center gap-2.5"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-deep animate-bounce" />
-                      <span className="w-2 h-2 rounded-full bg-emerald-end animate-bounce [animation-delay:120ms]" />
-                      <span className="w-2 h-2 rounded-full bg-emerald-start animate-bounce [animation-delay:240ms]" />
-                    </div>
-                    <span className="font-label text-label-sm text-ink-muted">
-                      جاري التحليل من بيانات المتجر والمصادر...
-                    </span>
-                  </motion.div>
-                )}
+                {sending && <LiveAnalysisLoadingCard reduced={reduced} />}
 
                 <div ref={messagesEndRef} />
               </>
