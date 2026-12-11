@@ -1,7 +1,7 @@
 # Dokkan AI (دكّان AI) — n8n Automation Architecture
 
 **Document Role:** Technical Reference — Production Supabase-Backed n8n Workflows  
-**Exported Sanitized Workflows:** `n8n/instagram-sales-bot.json`, `n8n/matjari-advisor-workflow.json`, `n8n/order-email-notification.json`  
+**Exported Sanitized Workflows:** `n8n/instagram-sales-bot.json`, `n8n/matjari-advisor-workflow.json`  
 **Last Live Verification Date:** `2026-12-11`  
 **Back to Hub:** [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md)
 
@@ -10,7 +10,6 @@
 > The legacy `2026-11-28` n8n Data Table / Telegram prototype audited in Sections 1–3 below has been **fully retired and removed**. Production now runs modular, Supabase-backed workflows (exported with sanitized `REPLACE_WITH_YOUR_*` placeholders in `n8n/`):
 > 1. **`n8n/instagram-sales-bot.json`** (`ACTIVE`) — Multi-tenant Instagram DM AI Sales Assistant backed by Supabase RPCs (`ingest_dm_and_load_context`, `get_recent_conversation_messages`, `place_order_atomic`, `finalize_dm_reply`), 2s debounce, vision matching, `instagram-send-dm` Edge Function proxy, and `send-web-push` alerts.
 > 2. **`n8n/matjari-advisor-workflow.json`** (`ACTIVE`) — AI Financial & Marketing Advisor (CFO/CMO) protected by `x-matjari-secret`, powered by `get_store_financial_snapshot`, generating 3 daily action cards and Bento-structured chat answers with gated web search.
-> 3. **`n8n/order-email-notification.json`** (`OPTIONAL / INACTIVE`) — Optional RTL Arabic order email alert workflow template.
 >
 > Sections 1–3 below are retained strictly as historical migration context documenting the bugs eliminated during the migration.
 

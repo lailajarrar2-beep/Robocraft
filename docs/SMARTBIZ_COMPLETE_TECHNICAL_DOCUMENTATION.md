@@ -9,7 +9,7 @@
 
 > [!IMPORTANT]
 > **Production Verification Summary (`2026-12-11`):**
-> - All core layers of **Dokkan AI (دكّان AI)** — React/TypeScript PWA Merchant Dashboard (Firebase Hosting), Supabase PostgreSQL 17 with RLS + atomic RPCs + Realtime, 5 Supabase Edge Functions, and Supabase-backed n8n workflows (Instagram DM Sales Bot + AI Financial & Marketing Advisor) — are **deployed and verified live**.
+> - All core layers of **Dokkan AI (دكّان AI)** — React/TypeScript PWA Merchant Dashboard (Firebase Hosting), Supabase PostgreSQL 17 with RLS + atomic RPCs + Realtime, 4 Supabase Edge Functions, and Supabase-backed n8n workflows (Instagram DM Sales Bot + AI Financial & Marketing Advisor) — are **deployed and verified live**.
 > - All demo store data (products, customers, orders, messages, and demo login) is **100% synthetic test data**.
 > - Never commit or print secrets (tokens, API keys, webhook verify tokens, service-role keys, or encryption keys).
 
@@ -21,7 +21,7 @@
 | :--- | :--- |
 | **[README.md](../README.md)** | Arabic judge & user quick-start guide, demo credentials, 60-second end-to-end test, and local run steps. |
 | **[DATABASE_DOCUMENTATION.md](./DATABASE_DOCUMENTATION.md)** | Deep PostgreSQL 17 reference for `shmpytsbfquctkqdtcis`: tables, ER diagram, RLS policies, atomic RPCs, triggers, and `product-images` Storage bucket. |
-| **[N8N_ARCHITECTURE.md](./N8N_ARCHITECTURE.md)** | Live Supabase-backed n8n production workflows (`n8n/instagram-sales-bot.json`, `n8n/matjari-advisor-workflow.json`, `n8n/order-email-notification.json`) and architecture flows. |
+| **[N8N_ARCHITECTURE.md](./N8N_ARCHITECTURE.md)** | Live Supabase-backed n8n production workflows (`n8n/instagram-sales-bot.json`, `n8n/matjari-advisor-workflow.json`) and architecture flows. |
 | **[INSTAGRAM_INTEGRATION.md](./INSTAGRAM_INTEGRATION.md)** | Multi-tenant Instagram DM integration architecture, AES-256-GCM token encryption, `instagram-send-dm` Edge Function proxy, and `code: 190` revocation handling. |
 | **[SECURITY_DOCUMENTATION.md](./SECURITY_DOCUMENTATION.md)** | Multi-tenant RLS isolation, `service_role` boundaries, token encryption, CORS allowlist, `X-Hub-Signature-256` verification, and atomic stock/order concurrency controls. |
 | **[DEVELOPMENT_ROADMAP.md](./DEVELOPMENT_ROADMAP.md)** | Milestone execution roadmap and post-competition scaling items (Meta App Review & self-service OAuth onboarding). |
@@ -44,7 +44,7 @@
 | :--- | :--- | :--- |
 | **Merchant Web Frontend (PWA)** | React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion on Firebase Hosting (`https://dokkan-ai-jo.web.app`) | `VERIFIED LIVE` (7 protected pages + PWA + Web Push + Realtime) |
 | **Database, Auth & Realtime** | Supabase (PostgreSQL 17, Auth JWT, RLS, Realtime, Storage) — `shmpytsbfquctkqdtcis` | `VERIFIED LIVE` (17+ tables, RLS on all tables, atomic order/DM/advisor RPCs) |
-| **Serverless Security / API Proxy** | 5 Supabase Edge Functions (`ai-advisor`, `instagram-send-dm`, `instagram-webhook-ingest`, `send-web-push`, `send-order-email`) | `VERIFIED LIVE` (all 5 `ACTIVE`, strict origin CORS allowlist) |
+| **Serverless Security / API Proxy** | 4 Supabase Edge Functions (`ai-advisor`, `instagram-send-dm`, `instagram-webhook-ingest`, `send-web-push`) | `VERIFIED LIVE` (all 4 `ACTIVE`, strict origin CORS allowlist) |
 | **Workflow & AI Orchestration** | n8n Production Workflows (`n8n/instagram-sales-bot.json`, `n8n/matjari-advisor-workflow.json`) | `VERIFIED LIVE` (active, Supabase-backed, 0 errors in recent runs) |
 | **Messaging API** | Meta Instagram Messaging API (`v27.0`) via encrypted `store_tokens` + `instagram-send-dm` proxy | `VERIFIED LIVE` (live demo account `@gecko.10507751`) |
 
@@ -115,13 +115,12 @@ flowchart TB
 | 2 | **Supabase Database Schema & RLS** | `VERIFIED LIVE` | All `public` tables have RLS enabled; `get_my_store_id()` enforces tenant isolation; 4 internal tables are default-deny. |
 | 3 | **Atomic Order & Inventory RPCs** | `VERIFIED LIVE` | `place_order_atomic`, `approve_order`, and `cancel_order_and_restock` are live and wired to both n8n and Dashboard manual/order flows. |
 | 4 | **DM Ingest & Memory RPCs** | `VERIFIED LIVE` | `ingest_dm_and_load_context`, `get_recent_conversation_messages`, and `finalize_dm_reply` power persistent multi-turn memory and 2s debounce. |
-| 5 | **Supabase Edge Functions (5)** | `VERIFIED LIVE` | `ai-advisor`, `instagram-send-dm`, `instagram-webhook-ingest`, `send-web-push`, `send-order-email` are all `ACTIVE` with strict CORS allowlist. |
+| 5 | **Supabase Edge Functions (4)** | `VERIFIED LIVE` | `ai-advisor`, `instagram-send-dm`, `instagram-webhook-ingest`, `send-web-push` are all `ACTIVE` with strict CORS allowlist. |
 | 6 | **Supabase Realtime (Inbox & Orders)** | `VERIFIED LIVE` | Live subscriptions update `/inbox`, `/orders`, and `/products` immediately without page refresh. |
 | 7 | **n8n Instagram Sales Bot** | `VERIFIED LIVE` | Active (`n8n/instagram-sales-bot.json`), connected to Supabase RPCs and `instagram-send-dm` proxy; 0 errors in recent executions. |
 | 8 | **n8n AI Financial & Marketing Advisor** | `VERIFIED LIVE` | Active (`n8n/matjari-advisor-workflow.json`), protected by `x-matjari-secret`, generates 3 daily action cards + Bento chat replies. |
 | 9 | **Web Push Notifications** | `VERIFIED LIVE` | VAPID keys configured, `push_subscriptions` hardened, `send-web-push` validates allowed push hosts (SSRF-safe). |
-| 10 | **Optional Order Email Workflow** | `OPTIONAL / INACTIVE` | Template available in `n8n/order-email-notification.json` (requires merchant Gmail OAuth2 + `x-matjari-secret` guard when enabled). |
-| 11 | **Self-Service Meta OAuth Onboarding** | `POST-COMPETITION` | Live demo store token is encrypted in `store_tokens`; multi-merchant public OAuth onboarding requires Meta App Review. |
+| 10 | **Self-Service Meta OAuth Onboarding** | `POST-COMPETITION` | Live demo store token is encrypted in `store_tokens`; multi-merchant public OAuth onboarding requires Meta App Review. |
 
 ---
 

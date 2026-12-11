@@ -60,8 +60,6 @@ export interface ActionResult {
 interface StoreDataContextValue {
   storeId: string | null;
   storeName: string;
-  notificationEmail: string;
-  emailNotificationsEnabled: boolean;
   categories: string[];
   products: Product[];
   orders: Order[];
@@ -81,11 +79,6 @@ interface StoreDataContextValue {
   toggleProductBot: (id: string) => Promise<void>;
   addCategory: (category: string) => Promise<ActionResult>;
   deleteCategory: (category: string) => Promise<ActionResult>;
-  updateEmailSettings: (
-    email: string,
-    enabled: boolean
-  ) => Promise<ActionResult>;
-  sendTestOrderEmail: (overrideEmail?: string) => Promise<ActionResult>;
   confirmOrder: (orderId: string) => Promise<ActionResult>;
   cancelOrder: (orderId: string) => Promise<ActionResult>;
   createManualOrder: (draft: ManualOrderDraft) => Promise<ActionResult>;
@@ -287,9 +280,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
 
   const [storeId, setStoreId] = useState<string | null>(null);
   const [storeName, setStoreName] = useState<string>("دكان AI");
-  const [notificationEmail, setNotificationEmail] = useState<string>("");
-  const [emailNotificationsEnabled, setEmailNotificationsEnabled] =
-    useState<boolean>(true);
   const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [lowStockThreshold, setLowStockThreshold] = useState<number>(5);
   const [products, setProducts] = useState<Product[]>([]);
@@ -301,8 +291,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
   const resetStoreState = useCallback(() => {
     setStoreId(null);
     setStoreName("دكان AI");
-    setNotificationEmail("");
-    setEmailNotificationsEnabled(true);
     setCustomCategories([]);
     setLowStockThreshold(5);
     setProducts([]);
@@ -325,9 +313,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       const [storeRes, productsRes, ordersRes, convsRes] = await Promise.all([
         supabase
           .from("stores")
-          .select(
-            "id, name, low_stock_threshold, notification_email, email_notifications_enabled, custom_categories"
-          )
+          .select("id, name, low_stock_threshold, custom_categories")
           .limit(1)
           .maybeSingle(),
         supabase
@@ -380,14 +366,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       if (storeRes.data) {
         setStoreId(String(storeRes.data.id));
         setStoreName(storeRes.data.name ? String(storeRes.data.name) : "دكان AI");
-        setNotificationEmail(
-          storeRes.data.notification_email
-            ? String(storeRes.data.notification_email)
-            : ""
-        );
-        setEmailNotificationsEnabled(
-          storeRes.data.email_notifications_enabled !== false
-        );
         const rawCats = Array.isArray(storeRes.data.custom_categories)
           ? (storeRes.data.custom_categories as unknown[])
               .map((c) => String(c ?? "").trim())
@@ -1387,99 +1365,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     [customCategories, products, storeId]
   );
 
-  const updateEmailSettings = useCallback(
-    async (email: string, enabled: boolean): Promise<ActionResult> => {
-      const trimmed = email.trim();
-      if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-        return {
-          ok: false,
-          error: "يرجى إدخال عنوان بريد إلكتروني صحيح.",
-        };
-      }
-
-      let resolvedStoreId = storeId;
-      if (!resolvedStoreId) {
-        const { data: rpcStoreId } = await supabase.rpc("get_my_store_id");
-        if (rpcStoreId) {
-          resolvedStoreId = String(rpcStoreId);
-          setStoreId(resolvedStoreId);
-        }
-      }
-      if (!resolvedStoreId) {
-        return { ok: false, error: "تعذّر تحديد معرف المتجر." };
-      }
-
-      const { error: updateErr } = await supabase
-        .from("stores")
-        .update({
-          notification_email: trimmed || null,
-          email_notifications_enabled: enabled,
-        })
-        .eq("id", resolvedStoreId);
-
-      if (updateErr) {
-        return {
-          ok: false,
-          error: "تعذّر حفظ إعدادات البريد الإلكتروني.",
-        };
-      }
-
-      setNotificationEmail(trimmed);
-      setEmailNotificationsEnabled(enabled);
-      return { ok: true };
-    },
-    [storeId]
-  );
-
-  const sendTestOrderEmail = useCallback(
-    async (overrideEmail?: string): Promise<ActionResult> => {
-      const target = (overrideEmail ?? notificationEmail).trim();
-      if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
-        return {
-          ok: false,
-          error: "يرجى إدخال بريد إلكتروني صحيح أولاً.",
-        };
-      }
-
-      const ordersUrl = `${window.location.origin}/orders`;
-      const { data, error: invokeErr } = await supabase.functions.invoke<{
-        ok?: boolean;
-        message?: string;
-        error?: string;
-      }>("send-order-email", {
-        body: {
-          mode: "test",
-          override_email: target,
-          orders_url: ordersUrl,
-        },
-      });
-
-      if (invokeErr || !data?.ok) {
-        let msg = data?.message;
-        if (!msg && invokeErr) {
-          try {
-            const ctx = (invokeErr as { context?: Response }).context;
-            if (ctx && typeof ctx.json === "function") {
-              const parsed = (await ctx.json()) as { message?: string };
-              msg = parsed?.message;
-            }
-          } catch {
-            // fallback below
-          }
-        }
-        return {
-          ok: false,
-          error:
-            msg ||
-            "تعذّر إرسال الإيميل التجريبي. تأكد من ربط حساب Gmail في n8n وتفعيل الإعداد.",
-        };
-      }
-
-      return { ok: true };
-    },
-    [notificationEmail]
-  );
-
   const metrics = useMemo(
     () => computeFinancialMetrics(orders, products, conversations, "month"),
     [orders, products, conversations]
@@ -1506,8 +1391,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     () => ({
       storeId,
       storeName,
-      notificationEmail,
-      emailNotificationsEnabled,
       categories,
       products,
       orders,
@@ -1525,8 +1408,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       toggleProductBot,
       addCategory,
       deleteCategory,
-      updateEmailSettings,
-      sendTestOrderEmail,
       confirmOrder,
       cancelOrder,
       createManualOrder,
@@ -1537,8 +1418,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
     [
       storeId,
       storeName,
-      notificationEmail,
-      emailNotificationsEnabled,
       categories,
       products,
       orders,
@@ -1556,8 +1435,6 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
       toggleProductBot,
       addCategory,
       deleteCategory,
-      updateEmailSettings,
-      sendTestOrderEmail,
       confirmOrder,
       cancelOrder,
       createManualOrder,

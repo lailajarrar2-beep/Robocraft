@@ -6,7 +6,7 @@
 **Back to Hub:** [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md)
 
 > [!NOTE]
-> **Production Status Update (`2026-12-11`):** Core competition milestones — DB hardening & atomic order/DM/advisor RPCs, 5 Supabase Edge Functions (`ai-advisor`, `instagram-send-dm`, `instagram-webhook-ingest`, `send-web-push`, `send-order-email`), Supabase-backed n8n Sales Bot & AI Advisor workflows, Realtime inbox/orders, and the 7-page React/PWA Merchant Dashboard (`https://dokkan-ai-jo.web.app`) — are **LIVE in production**. Remaining post-competition roadmap items focus on public Meta App Review and self-service multi-merchant OAuth onboarding.
+> **Production Status Update (`2026-12-11`):** Core competition milestones — DB hardening & atomic order/DM/advisor RPCs, 4 Supabase Edge Functions (`ai-advisor`, `instagram-send-dm`, `instagram-webhook-ingest`, `send-web-push`), Supabase-backed n8n Sales Bot & AI Advisor workflows, Realtime inbox/orders, and the 7-page React/PWA Merchant Dashboard (`https://dokkan-ai-jo.web.app`) — are **LIVE in production**. Remaining post-competition roadmap items focus on public Meta App Review and self-service multi-merchant OAuth onboarding.
 
 ---
 

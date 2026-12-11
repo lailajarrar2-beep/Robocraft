@@ -8,7 +8,7 @@
 **Back to Hub:** [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md)
 
 > [!NOTE]
-> **Production Status Update (`2026-12-11`):** Since the `2026-11-28` baseline snapshot below, all subsequent migrations in `supabase/migrations/` have been applied live — including `approve_order`, `cancel_order_and_restock`, `ingest_dm_and_load_context`, `finalize_dm_reply`, `get_recent_conversation_messages`, `get_store_financial_snapshot`, `daily_insights`, `push_subscriptions` hardening, Supabase Realtime, and all 5 active Edge Functions. See [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md) for the live summary.
+> **Production Status Update (`2026-12-11`):** Since the `2026-11-28` baseline snapshot below, all subsequent migrations in `supabase/migrations/` have been applied live — including `approve_order`, `cancel_order_and_restock`, `ingest_dm_and_load_context`, `finalize_dm_reply`, `get_recent_conversation_messages`, `get_store_financial_snapshot`, `daily_insights`, `push_subscriptions` hardening, Supabase Realtime, and all 4 active Edge Functions. See [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md) for the live summary.
 
 ---
 
