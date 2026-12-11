@@ -1,12 +1,12 @@
-# SmartBiz AI — Development Roadmap
+# Dokkan AI (دكّان AI) — Development Roadmap
 
-**Document Role:** Permanent Technical Reference — Realistic Milestone-Based Execution Plan  
+**Document Role:** Milestone Execution Plan & Post-Competition Scaling Roadmap  
 **Confirmed Supabase Project Ref:** `shmpytsbfquctkqdtcis`  
-**Last Updated:** `2026-11-28`  
+**Last Updated:** `2026-12-11`  
 **Back to Hub:** [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md)
 
 > [!NOTE]
-> This roadmap is sequenced by **actual technical dependencies** verified on `2026-11-28`. The Supabase database foundation (15 RLS tables, `place_order_atomic`, `product-images` storage) is already live, while Edge Functions, multi-tenant Instagram OAuth, Supabase-backed n8n workflows, and the Merchant Dashboard frontend remain to be built.
+> **Production Status Update (`2026-12-11`):** Core competition milestones — DB hardening & atomic order/DM/advisor RPCs, 5 Supabase Edge Functions (`ai-advisor`, `instagram-send-dm`, `instagram-webhook-ingest`, `send-web-push`, `send-order-email`), Supabase-backed n8n Sales Bot & AI Advisor workflows, Realtime inbox/orders, and the 7-page React/PWA Merchant Dashboard (`https://dokkan-ai-jo.web.app`) — are **LIVE in production**. Remaining post-competition roadmap items focus on public Meta App Review and self-service multi-merchant OAuth onboarding.
 
 ---
 

@@ -1,9 +1,12 @@
-# SmartBiz AI — Security Documentation
+# Dokkan AI (دكّان AI) — Security Documentation
 
-**Document Role:** Permanent Technical Reference — Threat Model, Controls & Security Posture  
+**Document Role:** Technical Reference — Threat Model, Controls & Security Posture  
 **Confirmed Supabase Project Ref:** `shmpytsbfquctkqdtcis`  
-**Last Live Verification Date:** `2026-11-28`  
+**Last Live Verification Date:** `2026-12-11`  
 **Back to Hub:** [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md)
+
+> [!NOTE]
+> **Production Security Verification (`2026-12-11`):** All core security controls are live and verified: PostgreSQL RLS across all `public` tables, encrypted `store_tokens` decrypted strictly inside `instagram-send-dm`, strict origin CORS allowlist (`https://dokkan-ai-jo.web.app`) across all Edge Functions, SSRF-validated push endpoints in `send-web-push`, `x-matjari-secret` protection on AI Advisor webhook, HSTS + `X-Frame-Options: DENY` + `X-Content-Type-Options: nosniff` on Firebase Hosting, and 100% synthetic demo data with zero secrets in Git.
 
 ---
 

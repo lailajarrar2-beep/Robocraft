@@ -1,14 +1,14 @@
-# SmartBiz AI — Database Documentation
+# Dokkan AI (دكّان AI) — Database Documentation
 
 **Document Role:** Permanent Technical Reference — Supabase / PostgreSQL Architecture  
 **Confirmed Production Supabase Project Ref:** `shmpytsbfquctkqdtcis`  
 **Supabase API Base URL:** `https://shmpytsbfquctkqdtcis.supabase.co`  
 **Database Engine:** PostgreSQL 17 (Supabase Managed)  
-**Last Live Verification Date:** `2026-11-28`  
+**Last Live Verification Date:** `2026-12-11`  
 **Back to Hub:** [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md)
 
-> [!IMPORTANT]
-> **Project Reference Disambiguation:** A previous audit accidentally inspected an unrelated Supabase project (`zdfejryoflsxrajmrumw`) connected under a separate MCP account. All schema objects, RLS policies, functions, triggers, storage buckets, and migrations documented in this file were **directly re-verified against the confirmed production project `shmpytsbfquctkqdtcis`**.
+> [!NOTE]
+> **Production Status Update (`2026-12-11`):** Since the `2026-11-28` baseline snapshot below, all subsequent migrations in `supabase/migrations/` have been applied live — including `approve_order`, `cancel_order_and_restock`, `ingest_dm_and_load_context`, `finalize_dm_reply`, `get_recent_conversation_messages`, `get_store_financial_snapshot`, `daily_insights`, `push_subscriptions` hardening, Supabase Realtime, and all 5 active Edge Functions. See [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md) for the live summary.
 
 ---
 

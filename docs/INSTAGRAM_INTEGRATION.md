@@ -1,12 +1,12 @@
-# SmartBiz AI — Instagram API Integration Architecture
+# Dokkan AI (دكّان AI) — Instagram API Integration Architecture
 
-**Document Role:** Permanent Technical Reference — Multi-Tenant Instagram Login, Token Lifecycle & Messaging  
+**Document Role:** Technical Reference — Multi-Tenant Instagram Messaging & Token Lifecycle  
 **Confirmed Supabase Project Ref:** `shmpytsbfquctkqdtcis`  
-**Last Live Verification Date:** `2026-11-28`  
+**Last Live Verification Date:** `2026-12-11`  
 **Back to Hub:** [SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md](./SMARTBIZ_COMPLETE_TECHNICAL_DOCUMENTATION.md)
 
-> [!IMPORTANT]
-> **Implementation Status:** The target multi-tenant **Instagram API with Instagram Login** architecture described in this document was thoroughly designed and verified against official Meta documentation during Phases 2A, 2A.1, and 2B, but **has NOT yet been implemented** (`PLANNED`). The currently active n8n workflow (`rMrAnAjRY91TE9oi`) uses a single hardcoded Instagram test account (`17841462298740920`) linked via the legacy Facebook Page / Unified Login approach.
+> [!NOTE]
+> **Production Status Update (`2026-12-11`):** Encrypted `store_tokens` storage (AES-256-GCM), the `instagram-send-dm` Edge Function proxy (supporting both n8n automated replies and authenticated Merchant Dashboard manual replies with `code: 190` revocation handling), `instagram-webhook-ingest` (`X-Hub-Signature-256`), and the Supabase-backed Instagram Sales Bot (`n8n/instagram-sales-bot.json`) are **LIVE in production**. Self-service public Instagram OAuth onboarding (`oauth-start`/`oauth-callback`) is queued for post-competition Meta App Review.
 
 ---
 
