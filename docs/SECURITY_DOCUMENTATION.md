@@ -126,7 +126,7 @@ SmartBiz AI enforces idempotency at three layers:
 ## 9. n8n Operational Security & Credential Hygiene
 
 1. **Execution Data Pruning:** Configure n8n production workflows to save failed executions (sanitized) and prune successful execution payloads aggressively so customer PII (phone numbers, addresses) does not accumulate indefinitely in n8n Cloud history.
-2. **Credential Retirement:** Once migrated to Supabase + Edge Functions, delete legacy n8n credentials (`Instagram Messaging API (gecko.10507751)` `qw89HsOxWdKiadEt`, `Telegram account` `lZqCG3cIAgiltvxD`, and all 3 unused WhatsApp credentials).
+2. **Credential Retirement:** Once migrated to Supabase + Edge Functions, delete legacy n8n credentials (`Instagram Messaging API (gecko.10507751)` `<REDACTED>`, `Telegram account` `<REDACTED>`, and all 3 unused WhatsApp credentials).
 3. **Workflow Access:** Restrict n8n Cloud workspace access to authorized maintainers and keep `service_role` keys solely inside n8n's encrypted credential store (never inline in Code or HTTP Request nodes).
 
 ---
@@ -136,7 +136,7 @@ SmartBiz AI enforces idempotency at three layers:
 | Severity | Verified Risk | Current Location | Required Remediation |
 | :--- | :--- | :--- | :--- |
 | **CRITICAL** | No `X-Hub-Signature-256` verification on live Instagram webhook | Live n8n `rMrAnAjRY91TE9oi` | Add raw-body HMAC-SHA256 verification using `META_APP_SECRET` (ideally in an Edge Function webhook receiver or verified n8n gate). |
-| **CRITICAL** | Single-tenant hardcoded store (`store_1`) and static IG Bearer token in n8n | Live n8n `rMrAnAjRY91TE9oi` & credential `qw89HsOxWdKiadEt` | Implement `store_tokens` encryption, `instagram-send-dm` proxy, and `stores.instagram_account_id` routing. |
+| **CRITICAL** | Single-tenant hardcoded store (`store_1`) and static IG Bearer token in n8n | Live n8n `rMrAnAjRY91TE9oi` & credential `<REDACTED>` | Implement `store_tokens` encryption, `instagram-send-dm` proxy, and `stores.instagram_account_id` routing. |
 | **HIGH** | Hardcoded webhook verify token literal inside n8n IF node | Live n8n `rMrAnAjRY91TE9oi` (`تحقق رمز إنستغرام`) | Move verify token to environment secret and rotate the exposed token. |
 | **HIGH** | Customer unmatched images leak `media_url` to hardcoded Telegram chat | Live n8n `rMrAnAjRY91TE9oi` | Remove Telegram forwarding; process customer images transiently in memory and escalate via `notifications(type='handoff')` without image URLs. |
 | **HIGH** | Daily Report workflow queries Data Tables without `store_id` filter | Live n8n `ZdDcK7rMnjv4cDc7` | Rebuild workflow against Supabase PostgreSQL with strict per-store iteration and upsert to `public.daily_reports`. |

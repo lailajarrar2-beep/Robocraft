@@ -33,15 +33,15 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Soft-Selling Digital Sales Assistant (WhatsApp MVP)` | `rMrAnAjRY91TE9oi` | `true` | 104 | 5 | `2026-11-21` | `PARTIALLY IMPLEMENTED` (Legacy single-tenant prototype; zero Supabase nodes) |
 | `التقرير الصباحي للتاجر` (Merchant Morning Report) | `ZdDcK7rMnjv4cDc7` | `true` | 6 | 1 | Live | `PARTIALLY IMPLEMENTED` (Reads n8n Data Tables with no `store_id` filter; sends to hardcoded Telegram chat) |
-| `تنبيه التاجر على الطلبات` (New Order Merchant Alert) | `REYggVyflTpTm9Gi` | `true` | 2 | Sub-workflow | Live | `PARTIALLY IMPLEMENTED` (Hardcoded Telegram `chatId: "7994117047"`; to be replaced by Supabase `notifications`) |
-| `تنبيه التاجر لحالة الطلب` (Order Status Alert) | `YIVYpuWY6cpm8929` | `true` | 2 | Sub-workflow | Live | `PARTIALLY IMPLEMENTED` (Hardcoded Telegram `chatId: "7994117047"`; to be replaced by Supabase `notifications`) |
+| `تنبيه التاجر على الطلبات` (New Order Merchant Alert) | `REYggVyflTpTm9Gi` | `true` | 2 | Sub-workflow | Live | `PARTIALLY IMPLEMENTED` (Hardcoded Telegram `chatId: "<REDACTED>"`; to be replaced by Supabase `notifications`) |
+| `تنبيه التاجر لحالة الطلب` (Order Status Alert) | `YIVYpuWY6cpm8929` | `true` | 2 | Sub-workflow | Live | `PARTIALLY IMPLEMENTED` (Hardcoded Telegram `chatId: "<REDACTED>"`; to be replaced by Supabase `notifications`) |
 
 ### 1.2 Live n8n Credentials (Metadata Only — Zero Secrets)
 
 | Credential Name | Credential Type | Credential ID | Usage & Notes |
 | :--- | :--- | :--- | :--- |
-| `Instagram Messaging API (gecko.10507751)` | `httpBearerAuth` | `qw89HsOxWdKiadEt` | Single hardcoded test IG account (`17841462298740920`, FB Page `1501903922997183`). Must be retired in favor of the Edge Function Proxy. |
-| `Telegram account` | `telegramApi` | `lZqCG3cIAgiltvxD` | Legacy merchant notifications & Telegram test channel. Out of scope for Instagram-only V1. |
+| `Instagram Messaging API (gecko.10507751)` | `httpBearerAuth` | `<REDACTED>` | Single hardcoded test IG account (`17841462298740920`, FB Page `1501903922997183`). Must be retired in favor of the Edge Function Proxy. |
+| `Telegram account` | `telegramApi` | `<REDACTED>` | Legacy merchant notifications & Telegram test channel. Out of scope for Instagram-only V1. |
 | `WhatsApp OAuth account` | `whatsAppOAuth2Api` | Registered | Legacy MVP artifact. Out of scope for V1. |
 | `WhatsApp account` | `whatsAppApi` | Registered | Legacy MVP artifact. Out of scope for V1. |
 | `Unnamed credential` | `whatsAppTriggerApi` | Registered | Legacy MVP artifact. Out of scope for V1. |
@@ -71,7 +71,7 @@ All 6 tables currently store prototype data inside n8n instead of Supabase:
 | **Database** | n8n Data Tables | n8n Data Tables | n8n Data Tables | **Supabase PostgreSQL (`shmpytsbfquctkqdtcis`)** |
 | **Tenancy** | Single store | Single store (`store_1`) | Single store (`store_1` hardcoded) | Multi-tenant SaaS (`stores.instagram_account_id` lookup) |
 | **Chat Memory** | In-memory buffer | `memoryBufferWindow` (RAM) | `memoryBufferWindow` (RAM) | Persistent `public.messages` + `public.conversations` |
-| **Merchant Alerts** | Telegram bot | Telegram sub-workflows | Telegram sub-workflows (`7994117047`) | Supabase `public.notifications` + Dashboard UI |
+| **Merchant Alerts** | Telegram bot | Telegram sub-workflows | Telegram sub-workflows (`<REDACTED>`) | Supabase `public.notifications` + Dashboard UI |
 | **IG Token Handling** | N/A | N/A | Static Bearer credential in n8n | Encrypted in `store_tokens`; sent via Edge Function Proxy |
 
 ---
@@ -90,12 +90,12 @@ Direct inspection of the live workflows identified the following defects that **
 7. **Lock Leakage:** `soft_sell_locks` rows are not reliably released on error paths or merchant-command branches.
 8. **Customer Image Privacy Leak:** Unmatched customer images forward `media_url` to Telegram instead of discarding the image immediately after transient vision matching.
 9. **UUID Incompatibility:** Legacy code uses `Number(store_id)`, which evaluates to `NaN` when migrated to Supabase `uuid` primary keys.
-10. **Scope Creep & Model Config:** Retains out-of-scope voice-note transcription and WhatsApp placeholder nodes; `OpenAI Chat Model` references an unverified model string (`gpt-6-luna`) with empty options; inconsistent hardcoded merchant IDs (`753764` vs. `7994117047`).
+10. **Scope Creep & Model Config:** Retains out-of-scope voice-note transcription and WhatsApp placeholder nodes; `OpenAI Chat Model` references an unverified model string (`gpt-6-luna`) with empty options; inconsistent hardcoded merchant IDs (`<REDACTED>` vs. `<REDACTED>`).
 
 ### Daily Report Workflow (`ZdDcK7rMnjv4cDc7`)
 1. **Cross-Tenant Data Mixing:** Queries 3 n8n Data Tables with **no `store_id` filter**.
 2. **Schedule/Filter Mismatch:** Node is named `"Every Day at 10 PM"` but configured with `triggerAtHour: 7` while filtering `isToday` from `00:00`, producing nearly empty reports.
-3. **Hardcoded Delivery Target:** Sends directly to Telegram chat `7994117047` instead of writing per-store records to `public.daily_reports`.
+3. **Hardcoded Delivery Target:** Sends directly to Telegram chat `<REDACTED>` instead of writing per-store records to `public.daily_reports`.
 
 ---
 

@@ -41,7 +41,7 @@ Meta offers two distinct tracks for Instagram Messaging:
 | Capability | Current Live State (`2026-11-28`) | Target Multi-Tenant State | Status |
 | :--- | :--- | :--- | :--- |
 | **Connected Accounts** | 1 hardcoded test account (`17841462298740920`, FB Page `1501903922997183`) | Unlimited stores, each linked via `stores.instagram_account_id` | `PLANNED` |
-| **Merchant OAuth Onboarding** | Manual token pasted into n8n credential `qw89HsOxWdKiadEt` | Self-service "Connect Instagram" button → Edge Function OAuth flow | `PLANNED` |
+| **Merchant OAuth Onboarding** | Manual token pasted into n8n credential `<REDACTED>` | Self-service "Connect Instagram" button → Edge Function OAuth flow | `PLANNED` |
 | **Token Storage** | n8n static Bearer credential | Encrypted AES-256-GCM in `public.store_tokens.access_token_encrypted` | `PLANNED` |
 | **Outbound DM Sending** | n8n HTTP Request using static credential | n8n calls Supabase Edge Function `instagram-send-dm` (n8n never sees plaintext tokens) | `PLANNED` |
 | **Webhook Signature Verification** | None (`X-Hub-Signature-256` not checked) | Mandatory HMAC-SHA256 verification on raw POST body using `META_APP_SECRET` | `PLANNED` |
