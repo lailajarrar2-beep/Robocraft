@@ -1,5 +1,5 @@
 {
-  "id": "YIVYpuWY6cpm8929",
+  "id": "REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID",
   "name": "تنبيه التاجر لحالة الطلب",
   "active": false,
   "settings": {
@@ -42,7 +42,7 @@
     },
     {
       "parameters": {
-        "chatId": "7994117047",
+        "chatId": "REPLACE_WITH_YOUR_TELEGRAM_CHAT_ID",
         "text": "={{ $json.message }}",
         "additionalFields": {
           "appendAttribution": false,
@@ -63,7 +63,7 @@
       "webhookId": "60b003a8-cc1d-47ca-9a66-c627e2b4e6ac",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }

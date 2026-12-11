@@ -47,6 +47,7 @@ export function Inbox() {
 
   // Manual Order Modal (pre-filled from active conversation when no pending order exists)
   const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [creatingManualOrder, setCreatingManualOrder] = useState(false);
   const [manualName, setManualName] = useState("");
   const [manualPhone, setManualPhone] = useState("");
   const [manualCity, setManualCity] = useState("عمّان");
@@ -231,21 +232,32 @@ export function Inbox() {
     openPrefilledManualOrderModal();
   }
 
-  function handleManualOrderSubmit(e: FormEvent) {
+  async function handleManualOrderSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!manualName.trim() || !manualProductId) return;
-    createManualOrder({
-      customerName: manualName,
-      customerPhone: manualPhone,
-      customerCity: manualCity,
-      customerAddress: manualAddress || "وسط المدينة",
-      paymentMethod: manualPayment,
-      productId: manualProductId,
-      quantity: manualQuantity,
-    });
-    setManualModalOpen(false);
-    setConfirmedBanner("تم إنشاء الطلب اليدوي وإضافته بنجاح");
-    window.setTimeout(() => setConfirmedBanner(null), 3500);
+    if (!manualName.trim() || !manualProductId || creatingManualOrder) return;
+    setCreatingManualOrder(true);
+    try {
+      const res = await createManualOrder({
+        customerId: activeConversation?.customerId,
+        conversationId: activeConversation?.id ?? null,
+        customerName: manualName,
+        customerPhone: manualPhone,
+        customerCity: manualCity,
+        customerAddress: manualAddress || "وسط المدينة",
+        paymentMethod: manualPayment,
+        productId: manualProductId,
+        quantity: manualQuantity,
+      });
+      if (res.ok) {
+        setManualModalOpen(false);
+        setConfirmedBanner("تم إنشاء الطلب اليدوي وحفظه بنجاح");
+        window.setTimeout(() => setConfirmedBanner(null), 3500);
+      } else {
+        showToast("error", res.error || "تعذّر إنشاء الطلب اليدوي.");
+      }
+    } finally {
+      setCreatingManualOrder(false);
+    }
   }
 
   const filterTabs: { id: InboxFilter; label: string }[] = [
@@ -878,10 +890,11 @@ export function Inbox() {
 
                 <motion.button
                   type="submit"
+                  disabled={creatingManualOrder}
                   whileTap={reduced ? undefined : { scale: 0.97 }}
-                  className="w-full rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal transition-colors mt-2"
+                  className="w-full rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal disabled:opacity-60 transition-colors mt-2"
                 >
-                  حفظ الطلب
+                  {creatingManualOrder ? "جاري حفظ الطلب..." : "حفظ الطلب"}
                 </motion.button>
               </form>
             </motion.div>

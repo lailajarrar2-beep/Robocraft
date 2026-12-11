@@ -110,9 +110,14 @@ export function Orders() {
   const [selectedOrderId, setSelectedOrderId] = useState<string>(
     orders[0]?.id ?? ""
   );
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [confirmingOrder, setConfirmingOrder] = useState(false);
   const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [creatingManualOrder, setCreatingManualOrder] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
 
   // Manual order form state
@@ -123,6 +128,12 @@ export function Orders() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [productId, setProductId] = useState(products[0]?.id ?? "");
   const [quantity, setQuantity] = useState(1);
+
+  useEffect(() => {
+    if (!productId && products[0]?.id) {
+      setProductId(products[0].id);
+    }
+  }, [productId, products]);
 
   useEffect(() => {
     if (searchParams.get("new") === "1") {
@@ -195,15 +206,26 @@ export function Orders() {
     [selectedOrder, productMap]
   );
 
-  function showToast(msg: string) {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 3000);
+  function showToast(text: string, type: "success" | "error" = "success") {
+    setToast({ type, text });
+    window.setTimeout(() => setToast(null), 3500);
   }
 
   async function handleConfirmOrder() {
-    if (!selectedOrder) return;
-    await confirmOrder(selectedOrder.id);
-    showToast(`تم تأكيد الطلب #${selectedOrder.orderNumber} بنجاح`);
+    if (!selectedOrder || selectedOrder.status !== "pending" || confirmingOrder) {
+      return;
+    }
+    setConfirmingOrder(true);
+    try {
+      const res = await confirmOrder(selectedOrder.id);
+      if (res.ok) {
+        showToast(`تم تأكيد الطلب #${selectedOrder.orderNumber} بنجاح`, "success");
+      } else {
+        showToast(res.error || "تعذّر تأكيد الطلب. حاول مرة أخرى.", "error");
+      }
+    } finally {
+      setConfirmingOrder(false);
+    }
   }
 
   async function handleCancelOrder() {
@@ -213,10 +235,11 @@ export function Orders() {
       const res = await cancelOrder(selectedOrder.id);
       if (res.ok) {
         showToast(
-          `تم إلغاء الطلب #${selectedOrder.orderNumber} وإرجاع الكمية للمخزون`
+          `تم إلغاء الطلب #${selectedOrder.orderNumber} وإرجاع الكمية للمخزون`,
+          "success"
         );
       } else {
-        showToast("تعذّر إلغاء الطلب. حاول مرة أخرى.");
+        showToast(res.error || "تعذّر إلغاء الطلب. حاول مرة أخرى.", "error");
       }
     } finally {
       setCancellingOrder(false);
@@ -228,31 +251,40 @@ export function Orders() {
     setExportingExcel(true);
     try {
       await exportOrderInvoiceExcel(selectedOrder, selectedTotals, storeName);
-      showToast(`تم تصدير فاتورة #${selectedOrder.orderNumber} بصيغة Excel`);
+      showToast(`تم تصدير فاتورة #${selectedOrder.orderNumber} بصيغة Excel`, "success");
     } catch {
-      showToast("تعذّر تصدير الفاتورة بصيغة Excel. حاول مرة أخرى.");
+      showToast("تعذّر تصدير الفاتورة بصيغة Excel. حاول مرة أخرى.", "error");
     } finally {
       setExportingExcel(false);
     }
   }
 
-  function handleManualSubmit(e: FormEvent) {
+  async function handleManualSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!customerName.trim() || !productId) return;
-    createManualOrder({
-      customerName,
-      customerPhone,
-      customerCity,
-      customerAddress: customerAddress || "وسط المدينة",
-      paymentMethod,
-      productId,
-      quantity,
-    });
-    setManualModalOpen(false);
-    setCustomerName("");
-    setCustomerAddress("");
-    setQuantity(1);
-    showToast("تم إنشاء الطلب اليدوي وإضافته إلى القائمة");
+    if (!customerName.trim() || !productId || creatingManualOrder) return;
+    setCreatingManualOrder(true);
+    try {
+      const res = await createManualOrder({
+        customerName,
+        customerPhone,
+        customerCity,
+        customerAddress: customerAddress || "وسط المدينة",
+        paymentMethod,
+        productId,
+        quantity,
+      });
+      if (res.ok) {
+        setManualModalOpen(false);
+        setCustomerName("");
+        setCustomerAddress("");
+        setQuantity(1);
+        showToast("تم إنشاء الطلب اليدوي وحفظه في قاعدة البيانات بنجاح", "success");
+      } else {
+        showToast(res.error || "تعذّر إنشاء الطلب اليدوي. حاول مرة أخرى.", "error");
+      }
+    } finally {
+      setCreatingManualOrder(false);
+    }
   }
 
   const statusBadge = (status: OrderStatus) => {
@@ -322,15 +354,17 @@ export function Orders() {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="rounded-full liquid-glass-popover px-4 py-2 self-start text-label-md text-success-text font-medium flex items-center gap-2"
+            className={`rounded-full liquid-glass-popover px-4 py-2 self-start text-label-md font-medium flex items-center gap-2 ${
+              toast.type === "error" ? "text-danger-text" : "text-success-text"
+            }`}
           >
             <span
               className="material-symbols-outlined text-[16px]"
               aria-hidden="true"
             >
-              check_circle
+              {toast.type === "error" ? "error" : "check_circle"}
             </span>
-            <span>{toast}</span>
+            <span>{toast.text}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -767,9 +801,10 @@ export function Orders() {
                 {selectedOrder.status === "pending" && (
                   <motion.button
                     type="button"
+                    disabled={confirmingOrder}
                     whileTap={reduced ? undefined : { scale: 0.97 }}
                     onClick={() => void handleConfirmOrder()}
-                    className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-900 text-white px-5 font-label text-label-md shadow-sm hover:bg-zinc-800 transition-colors"
+                    className="h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-900 text-white px-5 font-label text-label-md shadow-sm hover:bg-zinc-800 disabled:opacity-60 transition-colors"
                   >
                     <span
                       className="material-symbols-outlined text-[16px]"
@@ -777,7 +812,7 @@ export function Orders() {
                     >
                       check_circle
                     </span>
-                    <span>تأكيد الطلب</span>
+                    <span>{confirmingOrder ? "جاري التأكيد..." : "تأكيد الطلب"}</span>
                   </motion.button>
                 )}
 
@@ -1011,10 +1046,11 @@ export function Orders() {
 
                 <motion.button
                   type="submit"
+                  disabled={creatingManualOrder}
                   whileTap={reduced ? undefined : { scale: 0.97 }}
-                  className="w-full rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal transition-colors mt-2"
+                  className="w-full rounded-full bg-primary text-on-primary py-3 font-label text-label-lg shadow-sm hover:bg-charcoal disabled:opacity-60 transition-colors mt-2"
                 >
-                  حفظ الطلب
+                  {creatingManualOrder ? "جاري حفظ الطلب..." : "حفظ الطلب"}
                 </motion.button>
               </form>
             </motion.div>

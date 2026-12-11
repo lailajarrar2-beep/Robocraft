@@ -1,5 +1,5 @@
 {
-  "id": "ZdDcK7rMnjv4cDc7",
+  "id": "REPLACE_WITH_YOUR_DAILY_REPORT_WORKFLOW_ID",
   "name": "التقرير الصباحي للتاجر",
   "active": false,
   "settings": {
@@ -91,7 +91,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "list",
-          "value": "iVUXHlnlu4qVxeiY",
+          "value": "REPLACE_WITH_YOUR_ORDERS_TABLE_ID",
           "cachedResultName": "طلبات_المتجر"
         },
         "returnAll": true
@@ -115,7 +115,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "list",
-          "value": "wJak6d7rxAJ5Phm7",
+          "value": "REPLACE_WITH_YOUR_CUSTOMERS_TABLE_ID",
           "cachedResultName": "زبائن_المتجر"
         },
         "returnAll": true
@@ -140,7 +140,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "list",
-          "value": "nEZFfSsFsvfPIC3b",
+          "value": "REPLACE_WITH_YOUR_PRODUCTS_TABLE_ID",
           "cachedResultName": "منتجات_المتجر"
         },
         "returnAll": true
@@ -176,9 +176,9 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "YIVYpuWY6cpm8929",
+          "value": "REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID",
           "mode": "list",
-          "cachedResultUrl": "/workflow/YIVYpuWY6cpm8929",
+          "cachedResultUrl": "/workflow/REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID",
           "cachedResultName": "تنبيه التاجر لحالة الطلب"
         },
         "workflowInputs": {

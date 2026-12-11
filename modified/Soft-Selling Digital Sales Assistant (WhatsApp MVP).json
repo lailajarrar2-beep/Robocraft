@@ -1,5 +1,5 @@
 {
-  "id": "rMrAnAjRY91TE9oi",
+  "id": "REPLACE_WITH_YOUR_MAIN_WORKFLOW_ID",
   "name": "Soft-Selling Digital Sales Assistant (WhatsApp MVP)",
   "active": false,
   "settings": {
@@ -1180,7 +1180,7 @@
         "dataTableId": {
           "__rl": true,
           "mode": "list",
-          "value": "wJak6d7rxAJ5Phm7",
+          "value": "REPLACE_WITH_YOUR_CUSTOMERS_TABLE_ID",
           "cachedResultName": "زبائن_المتجر"
         },
         "filters": {
@@ -1546,7 +1546,7 @@
           "__rl": true,
           "cachedResultName": "زبائن_المتجر",
           "mode": "list",
-          "value": "wJak6d7rxAJ5Phm7"
+          "value": "REPLACE_WITH_YOUR_CUSTOMERS_TABLE_ID"
         },
         "matchType": "allConditions",
         "filters": {
@@ -1660,7 +1660,7 @@
           "__rl": true,
           "cachedResultName": "منتجات_المتجر",
           "mode": "list",
-          "value": "nEZFfSsFsvfPIC3b"
+          "value": "REPLACE_WITH_YOUR_PRODUCTS_TABLE_ID"
         },
         "filters": {
           "conditions": [
@@ -1765,7 +1765,7 @@
           "__rl": true,
           "cachedResultName": "منتجات_المتجر",
           "mode": "list",
-          "value": "nEZFfSsFsvfPIC3b"
+          "value": "REPLACE_WITH_YOUR_PRODUCTS_TABLE_ID"
         },
         "matchType": "allConditions",
         "filters": {
@@ -1910,9 +1910,9 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "REYggVyflTpTm9Gi",
+          "value": "REPLACE_WITH_YOUR_ORDER_ALERT_WORKFLOW_ID",
           "mode": "list",
-          "cachedResultUrl": "/workflow/REYggVyflTpTm9Gi",
+          "cachedResultUrl": "/workflow/REPLACE_WITH_YOUR_ORDER_ALERT_WORKFLOW_ID",
           "cachedResultName": "تنبيه التاجر على الطلبات"
         },
         "workflowInputs": {
@@ -2195,7 +2195,7 @@
           "__rl": true,
           "cachedResultName": "صور_المنتجات",
           "mode": "list",
-          "value": "T71Va8jWN0lXvpED"
+          "value": "REPLACE_WITH_YOUR_PRODUCT_IMAGES_TABLE_ID"
         },
         "returnAll": true,
         "matchType": "allConditions",
@@ -2392,8 +2392,8 @@
           "__rl": true,
           "cachedResultName": "تنبيه التاجر لحالة الطلب",
           "mode": "list",
-          "value": "YIVYpuWY6cpm8929",
-          "cachedResultUrl": "/workflow/YIVYpuWY6cpm8929"
+          "value": "REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID",
+          "cachedResultUrl": "/workflow/REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
@@ -2526,7 +2526,7 @@
           "__rl": true,
           "cachedResultName": "منتجات_المتجر",
           "mode": "list",
-          "value": "nEZFfSsFsvfPIC3b"
+          "value": "REPLACE_WITH_YOUR_PRODUCTS_TABLE_ID"
         },
         "returnAll": true,
         "matchType": "allConditions",
@@ -2586,7 +2586,7 @@
           "__rl": true,
           "cachedResultName": "طلبات_المتجر",
           "mode": "list",
-          "value": "iVUXHlnlu4qVxeiY"
+          "value": "REPLACE_WITH_YOUR_ORDERS_TABLE_ID"
         },
         "columns": {
           "mappingMode": "defineBelow",
@@ -2623,8 +2623,8 @@
           "__rl": true,
           "cachedResultName": "تنبيه التاجر لحالة الطلب",
           "mode": "list",
-          "value": "YIVYpuWY6cpm8929",
-          "cachedResultUrl": "/workflow/YIVYpuWY6cpm8929"
+          "value": "REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID",
+          "cachedResultUrl": "/workflow/REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
@@ -2710,9 +2710,9 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "YIVYpuWY6cpm8929",
+          "value": "REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID",
           "mode": "list",
-          "cachedResultUrl": "/workflow/YIVYpuWY6cpm8929",
+          "cachedResultUrl": "/workflow/REPLACE_WITH_YOUR_STATUS_ALERT_WORKFLOW_ID",
           "cachedResultName": "تنبيه التاجر لحالة الطلب"
         },
         "workflowInputs": {
@@ -2768,7 +2768,7 @@
       "webhookId": "0c51ccc8-a7ca-4e8d-b26f-b40953293296",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }
@@ -2911,7 +2911,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }
@@ -2940,7 +2940,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }
@@ -2969,7 +2969,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }
@@ -3084,7 +3084,7 @@
           "__rl": true,
           "cachedResultName": "منتجات_المتجر",
           "mode": "list",
-          "value": "nEZFfSsFsvfPIC3b"
+          "value": "REPLACE_WITH_YOUR_PRODUCTS_TABLE_ID"
         },
         "returnAll": true,
         "matchType": "allConditions",
@@ -3259,7 +3259,7 @@
           "__rl": true,
           "cachedResultName": "منتجات_المتجر",
           "mode": "list",
-          "value": "nEZFfSsFsvfPIC3b"
+          "value": "REPLACE_WITH_YOUR_PRODUCTS_TABLE_ID"
         },
         "columns": {
           "mappingMode": "defineBelow",
@@ -3293,7 +3293,7 @@
           "__rl": true,
           "cachedResultName": "منتجات_المتجر",
           "mode": "list",
-          "value": "nEZFfSsFsvfPIC3b"
+          "value": "REPLACE_WITH_YOUR_PRODUCTS_TABLE_ID"
         },
         "matchType": "allConditions",
         "filters": {
@@ -3418,7 +3418,7 @@
       "webhookId": "bd6ee614-b0e0-4a6c-bc10-179ca21b5102",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }
@@ -3496,7 +3496,7 @@
       "webhookId": "81f36f86-c97e-47c5-b858-63c679455eec",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }
@@ -3508,7 +3508,7 @@
           "__rl": true,
           "cachedResultName": "soft_sell_locks",
           "mode": "list",
-          "value": "hxLCLmhnpGqDVzgW"
+          "value": "REPLACE_WITH_YOUR_LOCKS_TABLE_ID"
         },
         "filters": {
           "conditions": [
@@ -3649,7 +3649,7 @@
       "webhookId": "56b27efc-0c75-4b11-9f87-dc13d952e556",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }
@@ -3693,7 +3693,7 @@
           "__rl": true,
           "cachedResultName": "soft_sell_locks",
           "mode": "list",
-          "value": "hxLCLmhnpGqDVzgW"
+          "value": "REPLACE_WITH_YOUR_LOCKS_TABLE_ID"
         },
         "columns": {
           "mappingMode": "defineBelow",
@@ -3721,7 +3721,7 @@
           "__rl": true,
           "cachedResultName": "soft_sell_locks",
           "mode": "list",
-          "value": "hxLCLmhnpGqDVzgW"
+          "value": "REPLACE_WITH_YOUR_LOCKS_TABLE_ID"
         },
         "matchType": "allConditions",
         "filters": {
@@ -3798,7 +3798,7 @@
           "__rl": true,
           "cachedResultName": "stores",
           "mode": "list",
-          "value": "nWYrKEa6yEYvJekY"
+          "value": "REPLACE_WITH_YOUR_STORES_TABLE_ID"
         },
         "returnAll": true
       },
@@ -3911,7 +3911,7 @@
       "webhookId": "1c2e3f63-7865-44e3-9374-fd74131bd75f",
       "credentials": {
         "telegramApi": {
-          "id": "lZqCG3cIAgiltvxD",
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
       }

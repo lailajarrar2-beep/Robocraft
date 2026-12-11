@@ -11,3 +11,16 @@ backups/
 node_modules/
 dist/
 supabase/.temp/
+
+# Local Firebase cache, debug logs, scratch/work media & recordings
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+work/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.wav
+*.mp3
+*.m4a

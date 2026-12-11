@@ -44,6 +44,16 @@ function getAmmanDateIsoDaysAgo(daysAgo: number): string {
   return getAmmanDateIso(shifted);
 }
 
+function getAmmanGreeting(date: Date = new Date()): string {
+  const hourStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Amman",
+    hour: "numeric",
+    hour12: false,
+  }).format(date);
+  const hour = Number(hourStr) % 24;
+  return hour >= 5 && hour < 12 ? "صباح الخير" : "مساء الخير";
+}
+
 function formatArabicReportText(raw: string | null | undefined): string {
   if (!raw) return "";
   return raw
@@ -525,7 +535,7 @@ export function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4 px-1">
         <div>
           <h1 className="font-display text-display-lg-mobile md:text-display-lg text-ink">
-            صباح الخير، دكان AI
+            {getAmmanGreeting()}، دكان AI
           </h1>
           <p className="font-body text-body-md text-ink-muted mt-0.5">
             تابع طلبات إنستغرام، صافي الأرباح، وقرارات المستشار الذكي المبنية على

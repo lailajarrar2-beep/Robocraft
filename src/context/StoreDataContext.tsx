@@ -41,6 +41,8 @@ export interface ProductDraft {
 }
 
 export interface ManualOrderDraft {
+  customerId?: string;
+  conversationId?: string | null;
   customerName: string;
   customerPhone: string;
   customerCity: string;
@@ -86,7 +88,7 @@ interface StoreDataContextValue {
   sendTestOrderEmail: (overrideEmail?: string) => Promise<ActionResult>;
   confirmOrder: (orderId: string) => Promise<ActionResult>;
   cancelOrder: (orderId: string) => Promise<ActionResult>;
-  createManualOrder: (draft: ManualOrderDraft) => void;
+  createManualOrder: (draft: ManualOrderDraft) => Promise<ActionResult>;
   createOrderFromConversation: (conversationId: string) => Order | null;
   toggleConversationMode: (
     conversationId: string,
@@ -1024,44 +1026,123 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
   );
 
   const createManualOrder = useCallback(
-    (draft: ManualOrderDraft) => {
+    async (draft: ManualOrderDraft): Promise<ActionResult> => {
       const product = products.find((p) => p.id === draft.productId);
-      if (!product) return;
+      if (!product) {
+        return { ok: false, error: "يرجى اختيار منتج صالح أولاً." };
+      }
 
       const qty = Math.max(1, Math.round(draft.quantity));
-      const nowIso = new Date().toISOString();
+      if (!Number.isFinite(qty) || qty < 1) {
+        return { ok: false, error: "الكمية يجب أن تكون 1 على الأقل." };
+      }
+      if (!product.botActive) {
+        return { ok: false, error: "هذا المنتج غير مفعّل للطلب حالياً." };
+      }
+      if (product.stockQuantity < qty) {
+        return {
+          ok: false,
+          error: `الكمية المتوفرة في المخزون (${product.stockQuantity}) غير كافية لهذا الطلب.`,
+        };
+      }
 
-      const newOrder: Order = {
-        id: `local-${Date.now()}`,
-        orderNumber: `ORD-${orders.length + 1}`,
-        customerName: draft.customerName.trim(),
-        customerPhone: draft.customerPhone.trim(),
-        customerCity: draft.customerCity,
-        customerAddress: `${draft.customerCity} — ${draft.customerAddress.trim()}`,
-        status: "pending",
-        paymentMethod: draft.paymentMethod,
-        deliveryFee: 0,
-        source: "manual",
-        createdAt: nowIso,
-        displayDate: formatArabicDate(nowIso),
-        displayTime: formatArabicTime(nowIso),
-        dayOfWeek: getArabicDayOfWeek(nowIso),
-        items: [
-          {
-            id: `oi-${Date.now()}`,
-            productId: product.id,
-            productName: product.name,
-            quantity: qty,
-            unitPrice: product.price,
-            unitCost: product.costPrice,
-            imageUrl: "",
-          },
-        ],
-      };
+      let resolvedStoreId = storeId;
+      if (!resolvedStoreId) {
+        const { data: rpcStoreId } = await supabase.rpc("get_my_store_id");
+        if (rpcStoreId) {
+          resolvedStoreId = String(rpcStoreId);
+          setStoreId(resolvedStoreId);
+        }
+      }
+      if (!resolvedStoreId) {
+        return { ok: false, error: "تعذّر تحديد معرف المتجر لإنشاء الطلب." };
+      }
 
-      setOrders((prev) => [newOrder, ...prev]);
+      const cleanName = draft.customerName.trim();
+      const cleanPhone = draft.customerPhone.trim();
+      const cleanCity = draft.customerCity.trim();
+      const cleanStreet = draft.customerAddress.trim();
+      const fullAddress =
+        cleanStreet && cleanCity && !cleanStreet.startsWith(cleanCity)
+          ? `${cleanCity} — ${cleanStreet}`
+          : cleanStreet || cleanCity || "عمّان";
+
+      let resolvedCustomerId = draft.customerId?.trim() || "";
+      if (resolvedCustomerId) {
+        await supabase
+          .from("customers")
+          .update({
+            ...(cleanName ? { name: cleanName } : {}),
+            ...(cleanPhone ? { phone: cleanPhone } : {}),
+            ...(fullAddress ? { address: fullAddress } : {}),
+          })
+          .eq("id", resolvedCustomerId)
+          .eq("store_id", resolvedStoreId);
+      } else {
+        const manualExtId = `manual-${
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+        }`;
+        const { data: insertedCustomer, error: custErr } = await supabase
+          .from("customers")
+          .insert({
+            store_id: resolvedStoreId,
+            channel: "instagram",
+            external_id: manualExtId,
+            name: cleanName || "عميل طلب يدوي",
+            phone: cleanPhone || null,
+            address: fullAddress,
+            intent_status: "ready_to_buy",
+          })
+          .select("id")
+          .single();
+
+        if (custErr || !insertedCustomer?.id) {
+          return {
+            ok: false,
+            error: "تعذّر حفظ بيانات العميل في قاعدة البيانات.",
+          };
+        }
+        resolvedCustomerId = String(insertedCustomer.id);
+      }
+
+      const sourceMessageId = `manual:${resolvedStoreId}:${
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      }`;
+
+      const { error: rpcErr } = await supabase.rpc("place_order_atomic", {
+        p_store_id: resolvedStoreId,
+        p_customer_id: resolvedCustomerId,
+        p_source_message_id: sourceMessageId,
+        p_items: [{ product_id: product.id, quantity: qty }],
+        p_conversation_id: draft.conversationId ?? null,
+        p_payment_method: draft.paymentMethod,
+      });
+
+      if (rpcErr) {
+        const msg = rpcErr.message || "";
+        if (msg.includes("INSUFFICIENT_STOCK")) {
+          return {
+            ok: false,
+            error: "الكمية المطلوبة غير متوفرة في المخزون حالياً.",
+          };
+        }
+        if (msg.includes("PRODUCT_INACTIVE")) {
+          return { ok: false, error: "هذا المنتج غير مفعّل للطلب حالياً." };
+        }
+        return {
+          ok: false,
+          error: "تعذّر حفظ الطلب في قاعدة البيانات. حاول مرة أخرى.",
+        };
+      }
+
+      await loadAllFromSupabase();
+      return { ok: true };
     },
-    [orders.length, products]
+    [loadAllFromSupabase, products, storeId]
   );
 
   const createOrderFromConversation = useCallback(
