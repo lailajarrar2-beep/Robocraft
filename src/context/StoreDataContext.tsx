@@ -245,7 +245,7 @@ function mapConversationRow(
     unread: false,
     messages,
     extractedCart: [],
-    deliveryFee: 0,
+    deliveryFee: 2,
   };
 }
 
@@ -484,7 +484,7 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
             row.payment_method === "cliq"
               ? ("cliq" as PaymentMethod)
               : ("cod" as PaymentMethod),
-          deliveryFee: 0,
+          deliveryFee: 2,
           source: "instagram_dm" as const,
           createdAt,
           displayDate: formatArabicDate(createdAt),
